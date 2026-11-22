@@ -432,10 +432,10 @@ def score_right_autonomous() -> None:
 def score_right_double_autonomous() -> None:
     drive_cm(15, 25)
     turn_angle(180, 25)
-    set_arm_height(in_to_cm(18.5), 25)
+    set_arm_height(in_to_cm(18.8), 25)
     drive_cm(22, 50)
     wait(200)
-    drive_cm(18, -40)
+    drive_cm(19, -50)
     wait(100)
     drive_cm(18, 50)
     wait(200)
@@ -454,11 +454,36 @@ def score_right_double_autonomous() -> None:
     wait(250)
     drive_cm(15, -25)
 
-def score_left_tall() -> None:
+def score_left_autonomous() -> None:
+    drive_cm(15, 25)
+    turn_angle(-180, 25)
+    set_arm_height(in_to_cm(18.8), 25)
+    drive_cm(23, 50)
+    wait(200)
+    drive_cm(19, -50)
+    wait(100)
+    turn_angle(109, 25)
+    drive_cm(in_to_cm(14.8), 25)
+    wait(100)
+    set_arm_height(26, 25)
+    wait(100)
+    claw_motor.spin(FORWARD, 100, PERCENT)
+    wait(75)
+    claw_motor.spin(REVERSE, 100, PERCENT)
+    wait(250)
+    open_claw()
+    wait(250)
+    drive_cm(15, -25)
+
+def score_left_double_autonomous() -> None:
     drive_cm(15, 25)
     turn_angle(-180, 25)
     set_arm_height(in_to_cm(18.5), 25)
     drive_cm(22, 50)
+    wait(200)
+    drive_cm(18, -40)
+    wait(100)
+    drive_cm(18, 50)
     wait(200)
     drive_cm(18, -40)
     wait(100)
@@ -475,7 +500,7 @@ def score_left_tall() -> None:
     wait(250)
     drive_cm(15, -25)
 
-def score_left_autonomous() -> None:
+def score_left_autonomous_old() -> None:
     """Autonomous program for when red goals are on right of robot."""
     drive_cm(15, 25)
     turn_angle(-180, 25)
@@ -979,6 +1004,7 @@ def select_auto_test_mode() -> None:
     elif controller.buttonX.pressing() and not button_x_previously_pressed:
         select_autonomous_route_a_team(True)
         select_autonomous_route_b_exists(True)
+        select_scoring_direction(True)
         select_autonomous_route()
         autonomous()
     else:
@@ -1304,11 +1330,10 @@ def select_autonomous_route_a_team(wait_for_selection: bool) -> None:
 
 def set_team_red():
     autonomous_route["team"] = "red"
-    controller.screen.clear_screen(); controller.screen.set_cursor(1,1); controller.screen.print("red")
+
 
 def set_team_blue():
     autonomous_route["team"] = "blue"
-    controller.screen.clear_screen(); controller.screen.set_cursor(1,1); controller.screen.print("blue")
 
 def select_autonomous_route_b_exists(wait_for_selection: bool) -> None:
     menu = TwoOptionTouchscreen(
@@ -1329,11 +1354,24 @@ def select_autonomous_route_b_exists(wait_for_selection: bool) -> None:
 
 def set_auto_yes():
     autonomous_route["run"] = True
-    controller.screen.clear_screen();controller.screen.set_cursor(1,1);controller.screen.print("yes")
 
 def set_auto_no():
     autonomous_route["run"] = False
-    controller.screen.clear_screen();controller.screen.set_cursor(1,1);controller.screen.print("no")
+
+def select_scoring_direction(wait_for_selection: bool) -> None:
+    menu = TwoOptionTouchscreen("Direction", "Left", Color.BLUE, set_score_left, "Right", Color.BLUE, set_score_right)
+    menu.start_event_listeners()
+    menu.draw_menu()
+
+    if wait_for_selection:
+        while not menu.decision_completed():
+            wait(100)
+
+def set_score_left():
+    autonomous_route["direction"] = "left"
+
+def set_score_right():
+    autonomous_route["direction"] = "right"
 
 def select_autonomous_route():
     if autonomous_route["run"] == False:
@@ -1341,9 +1379,15 @@ def select_autonomous_route():
         return
 
     if autonomous_route["team"] == "red":
-        autonomous_route["route"] = score_right_autonomous
+        if autonomous_route["direction"] == "left":
+            autonomous_route["route"] = score_left_autonomous
+        else:
+            autonomous_route["route"] = score_right_autonomous
     elif autonomous_route["team"] == "blue":
-        autonomous_route["route"] = score_right_double_autonomous
+        if autonomous_route["direction"] == "right":
+            autonomous_route["route"] = score_left_double_autonomous
+        else:
+            autonomous_route["route"] = score_right_double_autonomous
     else:
         autonomous_route["route"] = do_nothing_callback
 
@@ -1467,9 +1511,10 @@ if __name__ == "__main__":
         testing = False
 
     if not testing:
-        select_autonomous_route_a_team(True)
-        select_autonomous_route_b_exists(True)
-        select_autonomous_route()
-        competition = Competition(user_control, autonomous)
+        # select_autonomous_route_a_team(True)
+        # select_autonomous_route_b_exists(True)
+        # select_scoring_direction(True)
+        # select_autonomous_route()
+        competition = Competition(user_control, score_left_autonomous)
     else:
         start_testing_mode()
