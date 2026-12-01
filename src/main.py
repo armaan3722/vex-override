@@ -429,6 +429,7 @@ def score_right_autonomous() -> None:
     wait(250)
     drive_cm(15, -25)
 
+
 def score_right_double_autonomous() -> None:
     drive_cm(15, 25)
     turn_angle(180, 25)
@@ -454,6 +455,7 @@ def score_right_double_autonomous() -> None:
     wait(250)
     drive_cm(15, -25)
 
+
 def score_left_autonomous() -> None:
     drive_cm(15, 25)
     turn_angle(-180, 25)
@@ -474,6 +476,7 @@ def score_left_autonomous() -> None:
     open_claw()
     wait(250)
     drive_cm(15, -25)
+
 
 def score_left_double_autonomous() -> None:
     drive_cm(15, 25)
@@ -499,6 +502,7 @@ def score_left_double_autonomous() -> None:
     open_claw()
     wait(250)
     drive_cm(15, -25)
+
 
 def score_left_autonomous_old() -> None:
     """Autonomous program for when red goals are on right of robot."""
@@ -544,23 +548,11 @@ def drive_cm(distance: float, speed: float) -> None:
 
     # Spin motors
     if speed > 0:
-        left_front_drive_motor.spin_for(
-            FORWARD, rotations, TURNS, speed, PERCENT, False
-        )
-        left_rear_drive_motor.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, False)
-        right_front_drive_motor.spin_for(
-            FORWARD, rotations, TURNS, speed, PERCENT, False
-        )
-        right_rear_drive_motor.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, True)
+        left_drive_motors.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, False)
+        right_drive_motors.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, True)
     else:
-        left_front_drive_motor.spin_for(
-            REVERSE, rotations, TURNS, speed, PERCENT, False
-        )
-        left_rear_drive_motor.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, False)
-        right_front_drive_motor.spin_for(
-            REVERSE, rotations, TURNS, speed, PERCENT, False
-        )
-        right_rear_drive_motor.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, True)
+        left_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, False)
+        right_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, True)
 
 
 def close_claw() -> None:
@@ -598,23 +590,11 @@ def turn_angle(angle: float, speed: float) -> None:
 
     # Turn motors
     if speed > 0:
-        left_front_drive_motor.spin_for(
-            FORWARD, rotations, TURNS, speed, PERCENT, False
-        )
-        left_rear_drive_motor.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, False)
-        right_front_drive_motor.spin_for(
-            REVERSE, rotations, TURNS, speed, PERCENT, False
-        )
-        right_rear_drive_motor.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, True)
+        left_drive_motors.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, False)
+        right_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, True)
     else:
-        left_front_drive_motor.spin_for(
-            REVERSE, rotations, TURNS, speed, PERCENT, False
-        )
-        left_rear_drive_motor.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, False)
-        right_front_drive_motor.spin_for(
-            FORWARD, rotations, TURNS, speed, PERCENT, False
-        )
-        right_rear_drive_motor.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, True)
+        left_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, False)
+        right_drive_motors.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, True)
 
 
 def set_arm_height(height: float, speed: float) -> None:
@@ -651,14 +631,14 @@ def set_arm_height(height: float, speed: float) -> None:
             current_height > height
             and abs(current_height - height) > CLOSE_ENOUGH_TOLERANCE
         ):
-            claw_arm_motor.spin(REVERSE, current_speed, PERCENT)
+            claw_arm_motors.spin(REVERSE, current_speed, PERCENT)
         elif (
             current_height < height
             and abs(current_height - height) > CLOSE_ENOUGH_TOLERANCE
         ):
-            claw_arm_motor.spin(FORWARD, current_speed, PERCENT)
+            claw_arm_motors.spin(FORWARD, current_speed, PERCENT)
         elif abs(current_height - height) <= CLOSE_ENOUGH_TOLERANCE:
-            claw_arm_motor.stop()
+            claw_arm_motors.stop()
             break
 
         # Limit to 100hz
@@ -695,30 +675,26 @@ def control_drive() -> None:
 
     # Control left motor
     if left_motor_speed == 0:
-        left_front_drive_motor.stop()
-        left_rear_drive_motor.stop()
+        left_drive_motors.stop()
     else:
-        left_front_drive_motor.spin(FORWARD, left_motor_speed, PERCENT)
-        left_rear_drive_motor.spin(FORWARD, left_motor_speed, PERCENT)
+        left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
 
     # Control right motor
     if right_motor_speed == 0:
-        right_front_drive_motor.stop()
-        right_rear_drive_motor.stop()
+        right_drive_motors.stop()
     else:
-        right_front_drive_motor.spin(FORWARD, right_motor_speed, PERCENT)
-        right_rear_drive_motor.spin(FORWARD, right_motor_speed, PERCENT)
+        right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
 
 
 def control_arm() -> None:
     """Handle user control the arm and claw connected to the arm."""
     # Arm movement
     if controller.buttonUp.pressing() and not controller.buttonDown.pressing():
-        claw_arm_motor.spin(FORWARD, ARM_SPEED, PERCENT)
+        claw_arm_motors.spin(FORWARD, ARM_SPEED, PERCENT)
     elif controller.buttonDown.pressing() and not controller.buttonUp.pressing():
-        claw_arm_motor.spin(REVERSE, ARM_SPEED, PERCENT)
+        claw_arm_motors.spin(REVERSE, ARM_SPEED, PERCENT)
     else:
-        claw_arm_motor.stop()
+        claw_arm_motors.stop()
 
     # Claw movement
     if controller.buttonL1.pressing() and not controller.buttonR1.pressing():
@@ -1311,6 +1287,7 @@ def test_drive_cm_deprecated() -> None:
     controller.screen.print(speed_selected)
     drive_cm(distance_selected, speed_selected)
 
+
 def select_autonomous_route_a_team(wait_for_selection: bool) -> None:
     menu = TwoOptionTouchscreen(
         "Team",
@@ -1328,6 +1305,7 @@ def select_autonomous_route_a_team(wait_for_selection: bool) -> None:
         while not menu.decision_completed():
             wait(100)
 
+
 def set_team_red():
     autonomous_route["team"] = "red"
 
@@ -1335,15 +1313,10 @@ def set_team_red():
 def set_team_blue():
     autonomous_route["team"] = "blue"
 
+
 def select_autonomous_route_b_exists(wait_for_selection: bool) -> None:
     menu = TwoOptionTouchscreen(
-        "Do auto",
-        "Yes",
-        Color.GREEN,
-        set_auto_yes,
-        "No",
-        Color.RED,
-        set_auto_no
+        "Do auto", "Yes", Color.GREEN, set_auto_yes, "No", Color.RED, set_auto_no
     )
     menu.start_event_listeners()
     menu.draw_menu()
@@ -1352,14 +1325,25 @@ def select_autonomous_route_b_exists(wait_for_selection: bool) -> None:
         while not menu.decision_completed():
             wait(100)
 
+
 def set_auto_yes():
     autonomous_route["run"] = True
+
 
 def set_auto_no():
     autonomous_route["run"] = False
 
+
 def select_scoring_direction(wait_for_selection: bool) -> None:
-    menu = TwoOptionTouchscreen("Direction", "Left", Color.BLUE, set_score_left, "Right", Color.BLUE, set_score_right)
+    menu = TwoOptionTouchscreen(
+        "Direction",
+        "Left",
+        Color.BLUE,
+        set_score_left,
+        "Right",
+        Color.BLUE,
+        set_score_right,
+    )
     menu.start_event_listeners()
     menu.draw_menu()
 
@@ -1367,11 +1351,14 @@ def select_scoring_direction(wait_for_selection: bool) -> None:
         while not menu.decision_completed():
             wait(100)
 
+
 def set_score_left():
     autonomous_route["direction"] = "left"
 
+
 def set_score_right():
     autonomous_route["direction"] = "right"
+
 
 def select_autonomous_route():
     if autonomous_route["run"] == False:
@@ -1484,6 +1471,69 @@ def get_numeric_value(
         wait(20)
 
 
+###########################################
+### TESTING STUFF GOES HERE TEMPORARILY ###
+###########################################
+
+DISTANCE_FROM_CENTER = in_to_cm(5)
+
+
+def get_tag_relative_position(x, y, width, height, distance_from_center):
+    x_angle = (74 / 320) * x - 37
+    sensor_distance = 450 / max(width, height) - 2.5
+    inner_triangle_angle = 90 + x_angle
+    robot_distance = math.sqrt(
+        (distance_from_center**2)
+        + (sensor_distance**2)
+        - (
+            2
+            * distance_from_center
+            * sensor_distance
+            * math.cos(degrees_to_radians(inner_triangle_angle))
+        )
+    )
+    inner_robot_angle = math.asin(
+        (math.sin(degrees_to_radians(inner_triangle_angle)) / robot_distance)
+        * sensor_distance
+    ) / (math.pi / 180)
+    robot_angle = -1 * inner_robot_angle + 90
+    return robot_distance, robot_angle
+
+
+def turn_to_tag(tag_id: int) -> None:
+    tags = ai_vision.take_snapshot(AiVision.ALL_TAGS)
+
+    # Find the tag with the correct id
+    tag_exists = False
+    tag_x = None
+    tag_y = None
+    tag_width = None
+    tag_height = None
+    for tag in tags:
+        if tag.id == tag_id:
+            tag_exists = True
+            tag_x = tag.x
+            tag_y = tag.y
+            tag_width = tag.width
+            tag_height = tag.height
+
+    # Get the distance and angle to drive
+    distance, angle = get_tag_relative_position(
+        tag_x, tag_y, tag_width, tag_height, DISTANCE_FROM_CENTER
+    )
+
+    # Check if found tag
+    controller.screen.clear_screen()
+    controller.screen.set_cursor(1, 1)
+    controller.screen.print(tag_exists)
+
+    # Turn the correct angle
+    # turn_angle(angle, 25)
+
+    # Drive the correct distance
+    # drive_cm(distance, 25)
+
+
 #####################
 ### STARTING CODE ###
 #####################
@@ -1492,16 +1542,26 @@ if __name__ == "__main__":
     # Create objects
     brain = Brain()
     controller = Controller(PRIMARY)
-    right_front_drive_motor: Motor = Motor(Ports.PORT1, GearSetting.RATIO_18_1, False)
-    right_rear_drive_motor: Motor = Motor(Ports.PORT3, GearSetting.RATIO_18_1, False)
-    left_front_drive_motor: Motor = Motor(Ports.PORT2, GearSetting.RATIO_18_1, True)
-    left_rear_drive_motor: Motor = Motor(Ports.PORT4, GearSetting.RATIO_18_1, True)
+    _right_front_drive_motor: Motor = Motor(Ports.PORT1, GearSetting.RATIO_18_1, False)
+    _right_rear_drive_motor: Motor = Motor(Ports.PORT3, GearSetting.RATIO_18_1, False)
+    right_drive_motors: MotorGroup = MotorGroup(
+        _right_front_drive_motor, _right_rear_drive_motor
+    )
+    _left_front_drive_motor: Motor = Motor(Ports.PORT2, GearSetting.RATIO_18_1, True)
+    _left_rear_drive_motor: Motor = Motor(Ports.PORT4, GearSetting.RATIO_18_1, True)
+    left_drive_motors: MotorGroup = MotorGroup(
+        _left_front_drive_motor, _left_rear_drive_motor
+    )
     claw_motor: Motor = Motor(Ports.PORT6, GearSetting.RATIO_18_1, True)
     """The motor that opens and closes the claw, forward will open claw."""
-    claw_arm_motor: Motor = Motor(Ports.PORT8, GearSetting.RATIO_18_1, True)
-    """The motor that changes the height of the arm that the claw is on, forward
-    will lift the arm up."""
+    _claw_arm_motor_1 = Motor(Ports.PORT8, GearSetting.RATIO_36_1, False)
+    _claw_arm_motor_2 = Motor(Ports.PORT9, GearSetting.RATIO_36_1, False)
+    claw_arm_motors: MotorGroup = MotorGroup(_claw_arm_motor_1, _claw_arm_motor_2)
+    """The motor group that changes the height of the arm that the claw is on,
+    forward will lift the arm up."""
+    toggle_motor: Motor = Motor(Ports.PORT10, GearSetting.RATIO_18_1, False)
     arm_rotation = Rotation(Ports.PORT7)
+    ai_vision = AiVision(Ports.PORT21)
 
     # Check mode
     wait(500)
@@ -1517,4 +1577,5 @@ if __name__ == "__main__":
         # select_autonomous_route()
         competition = Competition(user_control, score_left_autonomous)
     else:
-        start_testing_mode()
+        # start_testing_mode()
+        turn_to_tag(4)

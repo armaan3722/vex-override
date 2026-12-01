@@ -1,6 +1,6 @@
 [project]
 name = "vex-override"
-version = "1.0.1"
+version = "2.0.0.dev1"
 description = "Add your description here"
 readme = "README.md"
 authors = [
