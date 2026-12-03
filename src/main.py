@@ -50,6 +50,7 @@ ROTATION_SENSOR_OFFSET: float = -32
 misalignment between rotation sensor range and expected range."""
 ARM_PIVOT_HEIGHT: float = in_to_cm(13.5)
 """The height of the pivot point for the arm in CM."""
+ARM_CENTER_LINK_HEIGHT: float = in_to_cm(10)
 SLOW_SPEED: float = 20
 """The speed to move the arm when close to the desired height, as a percent."""
 SLOW_SPEED_TOLERANCE: float = 5
@@ -293,9 +294,10 @@ def get_output_from_input_curve(
 
 
 def get_height_from_angle(
-    angle: float, arm_length: float, pivot_height: float
+    angle: float, arm_length: float, pivot_height: float, center_link_height: float
 ) -> float:
-    """Get the height of the end of a rotating arm from its angle.
+    """Get the height of the end of a rotating arm from its angle.  Only works
+    for double reverse 4 bar arms.
 
     Args:
         angle: The angle that the rotating arm is at, in degrees, between 0 and
@@ -304,9 +306,8 @@ def get_height_from_angle(
         arm_length: The length of the rotating arm, from the pivot to the end
             where height is being measured from.
         pivot_height: The height from the ground that the pivot point is.
-        angle_offset: The amount to be added to the angle given to account for
-            differences between the rotation sensor range and the expected
-            range.
+        center_link_height: The distance between the farthest 2 bars conecting
+            to the center link part.
 
     Returns:
         The height of the end of the rotating arm, in the same units as what
@@ -318,14 +319,16 @@ def get_height_from_angle(
     """
     # Check for values in range
     check_in_range(angle, 0, 180, True, True)
+    check_in_range(arm_length, 0, None, False, True)
     check_in_range(pivot_height, 0, None, False, True)
+    check_in_range(center_link_height, 0, None, False, True)
 
     # Get arm distance from pivot
     angle_in_radians = degrees_to_radians(angle)
     arm_height_from_pivot = math.cos(angle_in_radians) * arm_length
 
     # Get actual height
-    height = arm_height_from_pivot + pivot_height
+    height = 2 * arm_height_from_pivot + pivot_height + center_link_height
 
     return height
 
@@ -617,7 +620,7 @@ def set_arm_height(height: float, speed: float) -> None:
         # Get height
         angle = arm_rotation.angle(DEGREES) + ROTATION_SENSOR_OFFSET
         current_height = get_height_from_angle(
-            angle, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT
+            angle, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT
         )
 
         # Get speed
