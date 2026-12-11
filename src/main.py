@@ -665,7 +665,7 @@ def control_drive() -> None:
         X_NEGATIVE_BASE,
     )
     y_input = get_output_from_input_curve(
-        controller.axis1.position(),
+        controller.axis4.position(),
         Y_NEUTRAL_DEADZONE,
         Y_MAX_DEADZONE,
         Y_MIN_DEADZONE,
