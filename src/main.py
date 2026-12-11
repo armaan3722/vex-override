@@ -706,10 +706,27 @@ def control_arm() -> None:
         open_claw()
 
 
+def control_toggle(button_a_pressed: bool) -> bool:
+    """Control the toggle using the controller."""
+    if controller.buttonA.pressing() and not button_a_pressed:
+        button_a_pressed = True
+
+        # Run toggle
+        if not toggle_motor.is_spinning():
+            toggle_motor.spin_for(FORWARD, 1, TURNS, wait=False)
+
+    elif not controller.buttonA.pressing() and button_a_pressed:
+        button_a_pressed = False
+
+    return button_a_pressed
+
+
 def user_control() -> None:
     """Handle all functionality required for the user control period."""
     # Create timer object
     timer = Timer()
+
+    button_a_pressed = False
 
     # While loop
     while True:
@@ -719,11 +736,7 @@ def user_control() -> None:
         # Run control functions
         control_drive()
         control_arm()
-
-        # Quit the program on button B pressed
-        if controller.buttonB.pressing():
-            brain.program_stop()
-            return
+        button_a_pressed = control_toggle(button_a_pressed)
 
         # Limit loop speed at 50hz
         wait(20 - timer.time())
