@@ -1555,16 +1555,16 @@ if __name__ == "__main__":
     left_drive_motors: MotorGroup = MotorGroup(
         _left_front_drive_motor, _left_rear_drive_motor
     )
-    claw_motor: Motor = Motor(Ports.PORT6, GearSetting.RATIO_18_1, True)
+    claw_motor: Motor = Motor(Ports.PORT8, GearSetting.RATIO_18_1, True)
     """The motor that opens and closes the claw, forward will open claw."""
-    _claw_arm_motor_1 = Motor(Ports.PORT8, GearSetting.RATIO_36_1, False)
-    _claw_arm_motor_2 = Motor(Ports.PORT9, GearSetting.RATIO_36_1, False)
-    claw_arm_motors: MotorGroup = MotorGroup(_claw_arm_motor_1, _claw_arm_motor_2)
+    _claw_arm_motor_right = Motor(Ports.PORT5, GearSetting.RATIO_36_1, True)
+    _claw_arm_motor_left = Motor(Ports.PORT6, GearSetting.RATIO_36_1, False)
+    claw_arm_motors: MotorGroup = MotorGroup(_claw_arm_motor_right, _claw_arm_motor_left)
     """The motor group that changes the height of the arm that the claw is on,
     forward will lift the arm up."""
-    toggle_motor: Motor = Motor(Ports.PORT10, GearSetting.RATIO_18_1, False)
+    toggle_motor: Motor = Motor(Ports.PORT9, GearSetting.RATIO_18_1, False)
     arm_rotation = Rotation(Ports.PORT7)
-    ai_vision = AiVision(Ports.PORT21)
+    ai_vision = AiVision(Ports.PORT11)
 
     # Check mode
     wait(500)
@@ -1580,5 +1580,5 @@ if __name__ == "__main__":
         # select_autonomous_route()
         competition = Competition(user_control, score_left_autonomous)
     else:
-        # start_testing_mode()
-        turn_to_tag(4)
+        start_testing_mode()
+        # turn_to_tag(4)
