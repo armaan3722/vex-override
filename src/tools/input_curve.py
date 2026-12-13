@@ -5,10 +5,10 @@ from src.main import get_output_from_input_curve
 
 # Constants
 NEUTRAL_DEADZONE = 5
-MAX_DEADZONE = 5
-MIN_DEADZONE = 5
-POSITIVE_BASE = 15
-NEGATIVE_BASE = 15
+MAX_DEADZONE = 1
+MIN_DEADZONE = 1
+POSITIVE_BASE = 80
+NEGATIVE_BASE = 80
 
 # Get X and Y values
 x_values = np.linspace(-100, 100, 400)

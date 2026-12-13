@@ -33,10 +33,12 @@ on_screen_press = {"screen": do_nothing_callback}
 autonomous_route = {}
 
 # Robot property constants
-DRIVE_WHEELS_DIAMETER: float = in_to_cm(4)
+DRIVE_WHEELS_DIAMETER: float = in_to_cm(2.75)
 """Diameter in CM."""
-ROBOT_WIDTH: float = in_to_cm(11.25)
+ROBOT_WIDTH: float = in_to_cm(12.75)
 """Width of robot in CM"""
+GEAR_RATIO: float = 60/36
+"""Drive gear divided by output gear."""
 
 # Turning constants
 TURNING_MULTIPLIER: float = 1.05
@@ -45,12 +47,13 @@ TURNING_MULTIPLIER: float = 1.05
 # Rotating arm constants
 ROTATING_ARM_LENGTH: float = in_to_cm(11.5)
 """The length of the rotating arm in CM."""
-ROTATION_SENSOR_OFFSET: float = -32
+ROTATION_SENSOR_OFFSET: float = -217
 """The number to be added to whatever the rotation sensor reads to account for
 misalignment between rotation sensor range and expected range."""
-ARM_PIVOT_HEIGHT: float = in_to_cm(13.5)
+ROTATION_SENSOR_MULTIPLIER = -1
+ARM_PIVOT_HEIGHT: float = in_to_cm(14.5)
 """The height of the pivot point for the arm in CM."""
-ARM_CENTER_LINK_HEIGHT: float = in_to_cm(10)
+ARM_CENTER_LINK_HEIGHT: float = in_to_cm(9.5)
 SLOW_SPEED: float = 20
 """The speed to move the arm when close to the desired height, as a percent."""
 SLOW_SPEED_TOLERANCE: float = 5
@@ -58,12 +61,18 @@ SLOW_SPEED_TOLERANCE: float = 5
 CLOSE_ENOUGH_TOLERANCE: float = 2
 """The distance where the arm is considered close enough to the target and
 stops moving, in CM"""
-ARM_MIN_HEIGHT: float = in_to_cm(6)
+ARM_MIN_HEIGHT: float = in_to_cm(4)
 """The minimum height of the arm, in CM."""
-ARM_MAX_HEIGHT: float = in_to_cm(24)
+ARM_MAX_HEIGHT: float = in_to_cm(38.4)
 """The maximum height of the arm, in CM."""
 ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
+
+def rotation_sensor_function(angle):
+    angle += ROTATION_SENSOR_OFFSET
+    angle *= ROTATION_SENSOR_MULTIPLIER
+    angle += 180
+    return angle
 
 # X input curve constants
 X_MIN_DEADZONE = 5
@@ -73,11 +82,12 @@ X_POSITIVE_BASE = 15
 X_NEGATIVE_BASE = 15
 
 # Y input curve constants
-Y_MIN_DEADZONE = 5
+Y_MIN_DEADZONE = 1
 Y_NEUTRAL_DEADZONE = 5
-Y_MAX_DEADZONE = 5
-Y_POSITIVE_BASE = 15
-Y_NEGATIVE_BASE = 15
+Y_MAX_DEADZONE = 1
+Y_POSITIVE_BASE = 80
+Y_NEGATIVE_BASE = 80
+Y_MAX_POWER = 45
 
 #########################
 ### UTILITY FUNCTIONS ###
@@ -199,7 +209,8 @@ def get_rotations_from_distance(distance: float, wheel_diameter: float) -> float
     # Calculate turns
     circumference = wheel_diameter * math.pi
     rotations = distance / circumference
-    return round(rotations, 3)
+    actual_rotations = rotations / GEAR_RATIO
+    return round(actual_rotations, 3)
 
 
 def get_rotations_from_angle(
@@ -590,6 +601,7 @@ def turn_angle(angle: float, speed: float) -> None:
         get_rotations_from_angle(DRIVE_WHEELS_DIAMETER, ROBOT_WIDTH, angle), 3
     )
     rotations *= TURNING_MULTIPLIER
+    rotations /= GEAR_RATIO
 
     # Turn motors
     if speed > 0:
@@ -616,9 +628,15 @@ def set_arm_height(height: float, speed: float) -> None:
     check_in_range(speed, -100, 100, True, True)
 
     # Start feedback loop
+    angle = arm_rotation.angle(DEGREES)
+    angle = rotation_sensor_function(angle)
+    current_height = get_height_from_angle(
+        angle, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT
+    )
     while True:
         # Get height
-        angle = arm_rotation.angle(DEGREES) + ROTATION_SENSOR_OFFSET
+        angle = arm_rotation.angle(DEGREES)
+        angle = rotation_sensor_function(angle)
         current_height = get_height_from_angle(
             angle, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT
         )
@@ -665,13 +683,15 @@ def control_drive() -> None:
         X_NEGATIVE_BASE,
     )
     y_input = get_output_from_input_curve(
-        controller.axis4.position(),
+        controller.axis1.position(),
         Y_NEUTRAL_DEADZONE,
         Y_MAX_DEADZONE,
         Y_MIN_DEADZONE,
         Y_POSITIVE_BASE,
         Y_NEGATIVE_BASE,
     )
+
+    y_input *= (Y_MAX_POWER / 100)
 
     # Get amounts to move each motor
     left_motor_speed, right_motor_speed = get_motors_from_inputs(x_input, y_input)
@@ -680,21 +700,27 @@ def control_drive() -> None:
     if left_motor_speed == 0:
         left_drive_motors.stop()
     else:
-        left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
+        if left_motor_speed > 0:
+            left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
+        else:
+            left_drive_motors.spin(REVERSE, (left_motor_speed*-1), PERCENT)
 
     # Control right motor
     if right_motor_speed == 0:
         right_drive_motors.stop()
     else:
-        right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
+        if right_motor_speed > 0:
+            right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
+        else:
+            right_drive_motors.spin(REVERSE, (right_motor_speed*-1), PERCENT)
 
 
 def control_arm() -> None:
     """Handle user control the arm and claw connected to the arm."""
     # Arm movement
-    if controller.buttonUp.pressing() and not controller.buttonDown.pressing():
+    if controller.buttonL2.pressing() and not controller.buttonR2.pressing():
         claw_arm_motors.spin(FORWARD, ARM_SPEED, PERCENT)
-    elif controller.buttonDown.pressing() and not controller.buttonUp.pressing():
+    elif controller.buttonR2.pressing() and not controller.buttonL2.pressing():
         claw_arm_motors.spin(REVERSE, ARM_SPEED, PERCENT)
     else:
         claw_arm_motors.stop()
@@ -713,12 +739,15 @@ def control_toggle(button_a_pressed: bool) -> bool:
 
         # Run toggle
         if not toggle_motor.is_spinning():
-            toggle_motor.spin_for(FORWARD, 1, TURNS, wait=False)
+            toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT, wait=False)
 
     elif not controller.buttonA.pressing() and button_a_pressed:
         button_a_pressed = False
 
     return button_a_pressed
+
+def run_toggle():
+    toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
 
 
 def user_control() -> None:
@@ -1549,6 +1578,69 @@ def turn_to_tag(tag_id: int) -> None:
     # Drive the correct distance
     # drive_cm(distance, 25)
 
+def auton_right():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(65, 25)
+    drive_cm(55, 25)
+    wait(250)
+    drive_cm(9, -25)
+    # turn_angle(-5, 25)
+    set_arm_height(23, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+    # Skills
+    # wait(250)
+    # turn_angle(-80, 25)
+    # drive_cm(100, 25)
+
+def skills():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(65, 25)
+    drive_cm(55, 25)
+    wait(250)
+    drive_cm(9, -25)
+    # turn_angle(-5, 25)
+    set_arm_height(23, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+    # Skills
+    wait(250)
+    turn_angle(-80, 25)
+    drive_cm(100, 25)
+
+def auton_left():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(-65, 25)
+    drive_cm(55, 25)
+    wait(50)
+    drive_cm(4, -25)
+    turn_angle(5, 25)
+    set_arm_height(25, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+    # Old
+    # wait(100)
+    # drive_cm(20, -25)
+    # turn_angle(-70, 25)
+    # close_claw()
+    # drive_cm(28, 25)
+    # open_claw()
+
 
 #####################
 ### STARTING CODE ###
@@ -1591,7 +1683,9 @@ if __name__ == "__main__":
         # select_autonomous_route_b_exists(True)
         # select_scoring_direction(True)
         # select_autonomous_route()
-        competition = Competition(user_control, score_left_autonomous)
+        competition = Competition(user_control, auton_left)
     else:
         start_testing_mode()
+        # auton_right()
+        # auton_left()
         # turn_to_tag(4)
