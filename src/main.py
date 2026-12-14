@@ -80,6 +80,7 @@ DRIVE_NEUTRAL_DEADZONE = 5
 DRIVE_MAX_DEADZONE = 5
 DRIVE_POSITIVE_BASE = 15
 DRIVE_NEGATIVE_BASE = 15
+DRIVE_SPEED_MULTIPLIER = 1
 
 # Y input curve constants
 STEER_MIN_DEADZONE = 1
@@ -87,7 +88,7 @@ STEER_NEUTRAL_DEADZONE = 5
 STEER_MAX_DEADZONE = 1
 STEER_POSITIVE_BASE = 80
 STEER_NEGATIVE_BASE = 80
-STEER_MAX_POWER = 45
+STEER_SPEED_MULTIPLIER = 0.45
 
 #########################
 ### UTILITY FUNCTIONS ###
@@ -250,7 +251,7 @@ def get_output_from_input_curve(
     max_deadzone: float,
     min_deadzone: float,
     positive_base: float,
-    negative_base: float,
+    negative_base: float
 ) -> float:
     # Check parameter ranges
     check_in_range(input_value, -100, 100, True, True)
@@ -691,7 +692,9 @@ def control_drive() -> None:
         STEER_NEGATIVE_BASE,
     )
 
-    steer_input *= (STEER_MAX_POWER / 100)
+    # Handle multipliers
+    drive_input *= DRIVE_SPEED_MULTIPLIER
+    steer_input *= STEER_SPEED_MULTIPLIER
 
     # Get amounts to move each motor
     left_motor_speed, right_motor_speed = get_motors_from_inputs(drive_input, steer_input)
