@@ -728,7 +728,7 @@ def control_arm() -> None:
     # Claw movement
     if controller.buttonL1.pressing() and not controller.buttonR1.pressing():
         close_claw()
-    elif controller.buttonR1.pressing() and not controller.buttonR2.pressing():
+    elif controller.buttonR1.pressing() and not controller.buttonL1.pressing():
         open_claw()
 
 
