@@ -75,19 +75,19 @@ def rotation_sensor_function(angle):
     return angle
 
 # X input curve constants
-X_MIN_DEADZONE = 5
-X_NEUTRAL_DEADZONE = 5
-X_MAX_DEADZONE = 5
-X_POSITIVE_BASE = 15
-X_NEGATIVE_BASE = 15
+DRIVE_MIN_DEADZONE = 5
+DRIVE_NEUTRAL_DEADZONE = 5
+DRIVE_MAX_DEADZONE = 5
+DRIVE_POSITIVE_BASE = 15
+DRIVE_NEGATIVE_BASE = 15
 
 # Y input curve constants
-Y_MIN_DEADZONE = 1
-Y_NEUTRAL_DEADZONE = 5
-Y_MAX_DEADZONE = 1
-Y_POSITIVE_BASE = 80
-Y_NEGATIVE_BASE = 80
-Y_MAX_POWER = 45
+STEER_MIN_DEADZONE = 1
+STEER_NEUTRAL_DEADZONE = 5
+STEER_MAX_DEADZONE = 1
+STEER_POSITIVE_BASE = 80
+STEER_NEGATIVE_BASE = 80
+STEER_MAX_POWER = 45
 
 #########################
 ### UTILITY FUNCTIONS ###
@@ -674,27 +674,27 @@ def set_arm_height(height: float, speed: float) -> None:
 def control_drive() -> None:
     """Handle user control for the drivetrain."""
     # Get actual inputs from input curve map
-    x_input = get_output_from_input_curve(
+    drive_input = get_output_from_input_curve(
         controller.axis3.position(),
-        X_NEUTRAL_DEADZONE,
-        X_MAX_DEADZONE,
-        X_MIN_DEADZONE,
-        X_POSITIVE_BASE,
-        X_NEGATIVE_BASE,
+        DRIVE_NEUTRAL_DEADZONE,
+        DRIVE_MAX_DEADZONE,
+        DRIVE_MIN_DEADZONE,
+        DRIVE_POSITIVE_BASE,
+        DRIVE_NEGATIVE_BASE,
     )
-    y_input = get_output_from_input_curve(
+    steer_input = get_output_from_input_curve(
         controller.axis1.position(),
-        Y_NEUTRAL_DEADZONE,
-        Y_MAX_DEADZONE,
-        Y_MIN_DEADZONE,
-        Y_POSITIVE_BASE,
-        Y_NEGATIVE_BASE,
+        STEER_NEUTRAL_DEADZONE,
+        STEER_MAX_DEADZONE,
+        STEER_MIN_DEADZONE,
+        STEER_POSITIVE_BASE,
+        STEER_NEGATIVE_BASE,
     )
 
-    y_input *= (Y_MAX_POWER / 100)
+    steer_input *= (STEER_MAX_POWER / 100)
 
     # Get amounts to move each motor
-    left_motor_speed, right_motor_speed = get_motors_from_inputs(x_input, y_input)
+    left_motor_speed, right_motor_speed = get_motors_from_inputs(drive_input, steer_input)
 
     # Control left motor
     if left_motor_speed == 0:
