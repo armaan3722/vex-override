@@ -37,7 +37,7 @@ DRIVE_WHEELS_DIAMETER: float = in_to_cm(2.75)
 """Diameter in CM."""
 ROBOT_WIDTH: float = in_to_cm(12.75)
 """Width of robot in CM"""
-GEAR_RATIO: float = 60/36
+GEAR_RATIO: float = 60 / 36
 """Drive gear divided by output gear."""
 
 # Turning constants
@@ -68,11 +68,13 @@ ARM_MAX_HEIGHT: float = in_to_cm(38.4)
 ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
 
+
 def rotation_sensor_function(angle):
     angle += ROTATION_SENSOR_OFFSET
     angle *= ROTATION_SENSOR_MULTIPLIER
     angle += 180
     return angle
+
 
 # X input curve constants
 DRIVE_MIN_DEADZONE = 5
@@ -251,7 +253,7 @@ def get_output_from_input_curve(
     max_deadzone: float,
     min_deadzone: float,
     positive_base: float,
-    negative_base: float
+    negative_base: float,
 ) -> float:
     # Check parameter ranges
     check_in_range(input_value, -100, 100, True, True)
@@ -697,7 +699,9 @@ def control_drive() -> None:
     steer_input *= STEER_SPEED_MULTIPLIER
 
     # Get amounts to move each motor
-    left_motor_speed, right_motor_speed = get_motors_from_inputs(drive_input, steer_input)
+    left_motor_speed, right_motor_speed = get_motors_from_inputs(
+        drive_input, steer_input
+    )
 
     # Control left motor
     if left_motor_speed == 0:
@@ -706,7 +710,7 @@ def control_drive() -> None:
         if left_motor_speed > 0:
             left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
         else:
-            left_drive_motors.spin(REVERSE, (left_motor_speed*-1), PERCENT)
+            left_drive_motors.spin(REVERSE, (left_motor_speed * -1), PERCENT)
 
     # Control right motor
     if right_motor_speed == 0:
@@ -715,7 +719,7 @@ def control_drive() -> None:
         if right_motor_speed > 0:
             right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
         else:
-            right_drive_motors.spin(REVERSE, (right_motor_speed*-1), PERCENT)
+            right_drive_motors.spin(REVERSE, (right_motor_speed * -1), PERCENT)
 
 
 def control_arm() -> None:
@@ -748,6 +752,7 @@ def control_toggle(button_a_pressed: bool) -> bool:
         button_a_pressed = False
 
     return button_a_pressed
+
 
 def run_toggle():
     toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
@@ -1581,6 +1586,7 @@ def turn_to_tag(tag_id: int) -> None:
     # Drive the correct distance
     # drive_cm(distance, 25)
 
+
 def auton_right():
     run_toggle()
     run_toggle()
@@ -1601,6 +1607,7 @@ def auton_right():
     # turn_angle(-80, 25)
     # drive_cm(100, 25)
 
+
 def skills():
     run_toggle()
     run_toggle()
@@ -1620,6 +1627,7 @@ def skills():
     wait(250)
     turn_angle(-80, 25)
     drive_cm(100, 25)
+
 
 def auton_left():
     run_toggle()
@@ -1667,7 +1675,9 @@ if __name__ == "__main__":
     """The motor that opens and closes the claw, forward will open claw."""
     _claw_arm_motor_right = Motor(Ports.PORT5, GearSetting.RATIO_36_1, True)
     _claw_arm_motor_left = Motor(Ports.PORT6, GearSetting.RATIO_36_1, False)
-    claw_arm_motors: MotorGroup = MotorGroup(_claw_arm_motor_right, _claw_arm_motor_left)
+    claw_arm_motors: MotorGroup = MotorGroup(
+        _claw_arm_motor_right, _claw_arm_motor_left
+    )
     """The motor group that changes the height of the arm that the claw is on,
     forward will lift the arm up."""
     toggle_motor: Motor = Motor(Ports.PORT9, GearSetting.RATIO_18_1, False)
