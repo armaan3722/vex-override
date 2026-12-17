@@ -3,6 +3,10 @@ import math
 if __name__ == "__main__":
     from vex import *
 
+#########################
+### UTILITY FUNCTIONS ###
+#########################
+
 
 def do_nothing_callback() -> None:
     """A callback that does nothing."""
@@ -20,6 +24,22 @@ def in_to_cm(inches: float) -> float:
     return inches * 2.54
 
 
+def degrees_to_radians(angle: float) -> float:
+    """Convert degrees to radians.
+
+    Args:
+        angle: The angle in degrees.
+
+    Returns:
+        The result in radians.
+    """
+    return angle * (math.pi / 180)
+
+
+###################################
+### EVENT LISTENER DICTIONARIES ###
+###################################
+
 on_button_presses = {
     "button_a": do_nothing_callback,
     "button_b": do_nothing_callback,
@@ -29,8 +49,14 @@ on_button_presses = {
 """What function should be run on button presses."""
 
 on_screen_press = {"screen": do_nothing_callback}
+"""What function should be run on screen presses."""
 
 autonomous_route = {}
+
+
+#################
+### CONSTANTS ###
+#################
 
 # Robot property constants
 DRIVE_WHEELS_DIAMETER: float = in_to_cm(2.75)
@@ -39,6 +65,7 @@ ROBOT_WIDTH: float = in_to_cm(12.75)
 """Width of robot in CM"""
 GEAR_RATIO: float = 60 / 36
 """Drive gear divided by output gear."""
+# todo: is this used correctly?
 
 # Turning constants
 TURNING_MULTIPLIER: float = 1.05
@@ -69,6 +96,7 @@ ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
 
 
+# todo: move this to a better spot
 def rotation_sensor_function(angle):
     angle += ROTATION_SENSOR_OFFSET
     angle *= ROTATION_SENSOR_MULTIPLIER
@@ -92,9 +120,9 @@ STEER_POSITIVE_BASE = 80
 STEER_NEGATIVE_BASE = 80
 STEER_SPEED_MULTIPLIER = 0.45
 
-#########################
-### UTILITY FUNCTIONS ###
-#########################
+######################
+### MATH FUNCTIONS ###
+######################
 
 
 def check_in_range(
@@ -134,23 +162,6 @@ def check_in_range(
     else:
         if max_value is not None and input_value >= max_value:
             raise ValueError()
-
-
-def degrees_to_radians(angle: float) -> float:
-    """Convert degrees to radians.
-
-    Args:
-        angle: The angle in degrees.
-
-    Returns:
-        The result in radians.
-    """
-    return angle * (math.pi / 180)
-
-
-######################
-### MATH FUNCTIONS ###
-######################
 
 
 def get_motors_from_inputs(
@@ -669,6 +680,10 @@ def set_arm_height(height: float, speed: float) -> None:
         wait(10, MSEC)
 
 
+def run_toggle():
+    toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
+
+
 ##############################
 ### USER CONTROL FUNCTIONS ###
 ##############################
@@ -752,10 +767,6 @@ def control_toggle(button_a_pressed: bool) -> bool:
         button_a_pressed = False
 
     return button_a_pressed
-
-
-def run_toggle():
-    toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
 
 
 def user_control() -> None:
