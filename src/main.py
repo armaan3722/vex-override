@@ -587,6 +587,7 @@ def drive_cm(distance: float, speed: float) -> None:
         left_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, False)
         right_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, True)
 
+
 # todo: use PID with this
 def turn_angle(angle: float, speed: float) -> None:
     """Turn the robot to a specified angle.
@@ -670,6 +671,7 @@ def set_arm_height(height: float, speed: float) -> None:
         # Limit to 100hz
         wait(10, MSEC)
 
+
 def close_claw() -> None:
     """Close the claw and hold it closed."""
     claw_motor.set_timeout(300)
@@ -687,6 +689,7 @@ def open_claw() -> None:
 def run_toggle():
     """Activates the toggle."""
     toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
+
 
 def auton_right():
     run_toggle()
@@ -746,10 +749,9 @@ def auton_left():
 ##############################
 
 
-# todo: look into reorganizing this
-def control_drive() -> None:
+def control_drivetrain() -> None:
     """Handle user control for the drivetrain."""
-    # Get actual inputs from input curve map
+    # Get actual inputs using input curve
     drive_input = get_output_from_input_curve(
         controller.axis3.position(),
         DRIVE_NEUTRAL_DEADZONE,
@@ -767,32 +769,26 @@ def control_drive() -> None:
         STEER_NEGATIVE_BASE,
     )
 
-    # Handle multipliers
+    # Handle multipliers to limit speed
     drive_input *= DRIVE_SPEED_MULTIPLIER
     steer_input *= STEER_SPEED_MULTIPLIER
 
-    # Get amounts to move each motor
+    # Get speed for each motor based on drive and steer input
     left_motor_speed, right_motor_speed = get_motors_from_inputs(
         drive_input, steer_input
     )
 
-    # Control left motor
+    # Control left drive motors
     if left_motor_speed == 0:
         left_drive_motors.stop()
     else:
-        if left_motor_speed > 0:
-            left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
-        else:
-            left_drive_motors.spin(REVERSE, (left_motor_speed * -1), PERCENT)
+        left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
 
-    # Control right motor
+    # Control right drive motors
     if right_motor_speed == 0:
         right_drive_motors.stop()
     else:
-        if right_motor_speed > 0:
-            right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
-        else:
-            right_drive_motors.spin(REVERSE, (right_motor_speed * -1), PERCENT)
+        right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
 
 
 def control_arm() -> None:
@@ -840,7 +836,7 @@ def user_control() -> None:
         timer.clear()
 
         # Run control functions
-        control_drive()
+        control_drivetrain()
         control_arm()
         button_a_pressed = control_toggle(button_a_pressed)
 
