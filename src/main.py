@@ -65,7 +65,6 @@ ROBOT_WIDTH: float = in_to_cm(12.75)
 """Width of robot in CM"""
 GEAR_RATIO: float = 60 / 36
 """Drive gear divided by output gear."""
-# todo: is this used correctly?
 
 # Turning constants
 TURNING_MULTIPLIER: float = 1.05
@@ -266,6 +265,7 @@ def get_output_from_input_curve(
     positive_base: float,
     negative_base: float,
 ) -> float:
+    # todo: could the code here be more organized, and also docstring missing
     # Check parameter ranges
     check_in_range(input_value, -100, 100, True, True)
     check_in_range(neutral_deadzone, 0, 100, True, True)
@@ -331,7 +331,7 @@ def get_height_from_angle(
         arm_length: The length of the rotating arm, from the pivot to the end
             where height is being measured from.
         pivot_height: The height from the ground that the pivot point is.
-        center_link_height: The distance between the farthest 2 bars conecting
+        center_link_height: The distance between the farthest 2 bars connecting
             to the center link part.
 
     Returns:
@@ -342,6 +342,7 @@ def get_height_from_angle(
         ValueError: If angle is not within the range of 0 to 180 inclusively,
             or it arm_length or pivot_height are not positive.
     """
+    # todo: make this modified so that the height of 4 bars is separate from other
     # Check for values in range
     check_in_range(angle, 0, 180, True, True)
     check_in_range(arm_length, 0, None, False, True)
@@ -363,6 +364,7 @@ def get_height_from_angle(
 ############################
 
 
+# todo: is there any way I can use this for auto route selection?
 class TwoOptionTouchscreen:
     def __init__(
         self,
@@ -430,11 +432,13 @@ class TwoOptionTouchscreen:
         return self.completed_selection
 
 
+# todo: currently useless
 def autonomous() -> None:
     """Control all functionality required for the autonomous period."""
     autonomous_route["route"]()
 
 
+# todo: remove this old auto code
 def score_right_autonomous() -> None:
     """Autonomous program for when red goals are on right of robot."""
     drive_cm(15, 25)
@@ -556,6 +560,7 @@ def score_left_autonomous_old() -> None:
     drive_cm(15, -25)
 
 
+# todo: add PID to this
 def drive_cm(distance: float, speed: float) -> None:
     """Drive a distance at a set speed.
 
@@ -582,21 +587,7 @@ def drive_cm(distance: float, speed: float) -> None:
         left_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, False)
         right_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, True)
 
-
-def close_claw() -> None:
-    """Close the claw and hold it closed."""
-    claw_motor.set_timeout(225)
-    claw_motor.spin_for(REVERSE, 270, DEGREES, 100, PERCENT)
-    claw_motor.stop(BRAKE)
-
-
-def open_claw() -> None:
-    """Open the claw fully."""
-    claw_motor.set_timeout(225)
-    claw_motor.spin_for(FORWARD, 270, DEGREES, 100, PERCENT)
-    claw_motor.stop(BRAKE)
-
-
+# todo: use PID with this
 def turn_angle(angle: float, speed: float) -> None:
     """Turn the robot to a specified angle.
 
@@ -679,9 +670,75 @@ def set_arm_height(height: float, speed: float) -> None:
         # Limit to 100hz
         wait(10, MSEC)
 
+def close_claw() -> None:
+    """Close the claw and hold it closed."""
+    claw_motor.set_timeout(300)
+    claw_motor.spin_for(REVERSE, 270, DEGREES, 100, PERCENT)
+    claw_motor.stop(BRAKE)
+
+
+def open_claw() -> None:
+    """Open the claw fully."""
+    claw_motor.set_timeout(300)
+    claw_motor.spin_for(FORWARD, 270, DEGREES, 100, PERCENT)
+    claw_motor.stop(BRAKE)
+
 
 def run_toggle():
+    """Activates the toggle."""
     toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
+
+def auton_right():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(65, 25)
+    drive_cm(55, 25)
+    wait(250)
+    drive_cm(9, -25)
+    # turn_angle(-5, 25)
+    set_arm_height(23, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+
+def skills():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(65, 25)
+    drive_cm(55, 25)
+    wait(250)
+    drive_cm(9, -25)
+    # turn_angle(-5, 25)
+    set_arm_height(23, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+    # Skills
+    wait(250)
+    turn_angle(-80, 25)
+    drive_cm(100, 25)
+
+
+def auton_left():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(-65, 25)
+    drive_cm(55, 25)
+    wait(50)
+    drive_cm(4, -25)
+    turn_angle(5, 25)
+    set_arm_height(25, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
 
 
 ##############################
@@ -689,6 +746,7 @@ def run_toggle():
 ##############################
 
 
+# todo: look into reorganizing this
 def control_drive() -> None:
     """Handle user control for the drivetrain."""
     # Get actual inputs from input curve map
@@ -795,6 +853,7 @@ def user_control() -> None:
 ####################
 
 
+# todo: reorganize the whole testing mode
 def run_button_functions(button_pressed: str) -> None:
     """Runs the correct functions based on on_button_presses dictionary.
 
@@ -1539,6 +1598,8 @@ def get_numeric_value(
 ### TESTING STUFF GOES HERE TEMPORARILY ###
 ###########################################
 
+# todo: actually do something with this stuff
+
 DISTANCE_FROM_CENTER = in_to_cm(5)
 
 
@@ -1596,72 +1657,6 @@ def turn_to_tag(tag_id: int) -> None:
 
     # Drive the correct distance
     # drive_cm(distance, 25)
-
-
-def auton_right():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(65, 25)
-    drive_cm(55, 25)
-    wait(250)
-    drive_cm(9, -25)
-    # turn_angle(-5, 25)
-    set_arm_height(23, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
-
-    # Skills
-    # wait(250)
-    # turn_angle(-80, 25)
-    # drive_cm(100, 25)
-
-
-def skills():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(65, 25)
-    drive_cm(55, 25)
-    wait(250)
-    drive_cm(9, -25)
-    # turn_angle(-5, 25)
-    set_arm_height(23, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
-
-    # Skills
-    wait(250)
-    turn_angle(-80, 25)
-    drive_cm(100, 25)
-
-
-def auton_left():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(-65, 25)
-    drive_cm(55, 25)
-    wait(50)
-    drive_cm(4, -25)
-    turn_angle(5, 25)
-    set_arm_height(25, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
-
-    # Old
-    # wait(100)
-    # drive_cm(20, -25)
-    # turn_angle(-70, 25)
-    # close_claw()
-    # drive_cm(28, 25)
-    # open_claw()
 
 
 #####################
