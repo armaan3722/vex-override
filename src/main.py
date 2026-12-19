@@ -3,6 +3,10 @@ import math
 if __name__ == "__main__":
     from vex import *
 
+#########################
+### UTILITY FUNCTIONS ###
+#########################
+
 
 def do_nothing_callback() -> None:
     """A callback that does nothing."""
@@ -20,6 +24,22 @@ def in_to_cm(inches: float) -> float:
     return inches * 2.54
 
 
+def degrees_to_radians(angle: float) -> float:
+    """Convert degrees to radians.
+
+    Args:
+        angle: The angle in degrees.
+
+    Returns:
+        The result in radians.
+    """
+    return angle * (math.pi / 180)
+
+
+###################################
+### EVENT LISTENER DICTIONARIES ###
+###################################
+
 on_button_presses = {
     "button_a": do_nothing_callback,
     "button_b": do_nothing_callback,
@@ -29,8 +49,14 @@ on_button_presses = {
 """What function should be run on button presses."""
 
 on_screen_press = {"screen": do_nothing_callback}
+"""What function should be run on screen presses."""
 
 autonomous_route = {}
+
+
+#################
+### CONSTANTS ###
+#################
 
 # Robot property constants
 DRIVE_WHEELS_DIAMETER: float = in_to_cm(2.75)
@@ -69,6 +95,7 @@ ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
 
 
+# todo: move this to a better spot
 def rotation_sensor_function(angle):
     angle += ROTATION_SENSOR_OFFSET
     angle *= ROTATION_SENSOR_MULTIPLIER
@@ -92,9 +119,9 @@ STEER_POSITIVE_BASE = 80
 STEER_NEGATIVE_BASE = 80
 STEER_SPEED_MULTIPLIER = 0.45
 
-#########################
-### UTILITY FUNCTIONS ###
-#########################
+######################
+### MATH FUNCTIONS ###
+######################
 
 
 def check_in_range(
@@ -134,23 +161,6 @@ def check_in_range(
     else:
         if max_value is not None and input_value >= max_value:
             raise ValueError()
-
-
-def degrees_to_radians(angle: float) -> float:
-    """Convert degrees to radians.
-
-    Args:
-        angle: The angle in degrees.
-
-    Returns:
-        The result in radians.
-    """
-    return angle * (math.pi / 180)
-
-
-######################
-### MATH FUNCTIONS ###
-######################
 
 
 def get_motors_from_inputs(
@@ -255,6 +265,7 @@ def get_output_from_input_curve(
     positive_base: float,
     negative_base: float,
 ) -> float:
+    # todo: could the code here be more organized, and also docstring missing
     # Check parameter ranges
     check_in_range(input_value, -100, 100, True, True)
     check_in_range(neutral_deadzone, 0, 100, True, True)
@@ -320,7 +331,7 @@ def get_height_from_angle(
         arm_length: The length of the rotating arm, from the pivot to the end
             where height is being measured from.
         pivot_height: The height from the ground that the pivot point is.
-        center_link_height: The distance between the farthest 2 bars conecting
+        center_link_height: The distance between the farthest 2 bars connecting
             to the center link part.
 
     Returns:
@@ -331,6 +342,7 @@ def get_height_from_angle(
         ValueError: If angle is not within the range of 0 to 180 inclusively,
             or it arm_length or pivot_height are not positive.
     """
+    # todo: make this modified so that the height of 4 bars is separate from other
     # Check for values in range
     check_in_range(angle, 0, 180, True, True)
     check_in_range(arm_length, 0, None, False, True)
@@ -347,11 +359,36 @@ def get_height_from_angle(
     return height
 
 
+# todo: move this to a better spot and change it a bit
+def calculate_rotation_sensor_offset(
+    angle: float, multiplier: float, offset: float, carry_over_max: float
+) -> float:
+    # Handle initial carry over stuff
+    if angle <= carry_over_max:
+        angle += 360
+
+    # Handle slope for linear formula
+    angle *= multiplier
+
+    # Handle offset
+    angle += offset
+
+    # Undo initial carry over
+    angle %= 360
+
+    return angle
+
+    # 217 = 180
+    # 307 = 90
+    # 37 (397) = 0
+
+
 ############################
 ### AUTONOMOUS FUNCTIONS ###
 ############################
 
 
+# todo: is there any way I can use this for auto route selection?
 class TwoOptionTouchscreen:
     def __init__(
         self,
@@ -419,11 +456,13 @@ class TwoOptionTouchscreen:
         return self.completed_selection
 
 
+# todo: currently useless
 def autonomous() -> None:
     """Control all functionality required for the autonomous period."""
     autonomous_route["route"]()
 
 
+# todo: remove this old auto code
 def score_right_autonomous() -> None:
     """Autonomous program for when red goals are on right of robot."""
     drive_cm(15, 25)
@@ -545,6 +584,7 @@ def score_left_autonomous_old() -> None:
     drive_cm(15, -25)
 
 
+# todo: add PID to this
 def drive_cm(distance: float, speed: float) -> None:
     """Drive a distance at a set speed.
 
@@ -572,20 +612,7 @@ def drive_cm(distance: float, speed: float) -> None:
         right_drive_motors.spin_for(REVERSE, rotations, TURNS, speed, PERCENT, True)
 
 
-def close_claw() -> None:
-    """Close the claw and hold it closed."""
-    claw_motor.set_timeout(225)
-    claw_motor.spin_for(REVERSE, 270, DEGREES, 100, PERCENT)
-    claw_motor.stop(BRAKE)
-
-
-def open_claw() -> None:
-    """Open the claw fully."""
-    claw_motor.set_timeout(225)
-    claw_motor.spin_for(FORWARD, 270, DEGREES, 100, PERCENT)
-    claw_motor.stop(BRAKE)
-
-
+# todo: use PID with this
 def turn_angle(angle: float, speed: float) -> None:
     """Turn the robot to a specified angle.
 
@@ -669,14 +696,86 @@ def set_arm_height(height: float, speed: float) -> None:
         wait(10, MSEC)
 
 
+def close_claw() -> None:
+    """Close the claw and hold it closed."""
+    claw_motor.set_timeout(300)
+    claw_motor.spin_for(REVERSE, 270, DEGREES, 100, PERCENT)
+    claw_motor.stop(BRAKE)
+
+
+def open_claw() -> None:
+    """Open the claw fully."""
+    claw_motor.set_timeout(300)
+    claw_motor.spin_for(FORWARD, 270, DEGREES, 100, PERCENT)
+    claw_motor.stop(BRAKE)
+
+
+def run_toggle():
+    """Activates the toggle."""
+    toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
+
+
+def auton_right():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(65, 25)
+    drive_cm(55, 25)
+    wait(250)
+    drive_cm(9, -25)
+    # turn_angle(-5, 25)
+    set_arm_height(23, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+
+def skills():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(65, 25)
+    drive_cm(55, 25)
+    wait(250)
+    drive_cm(9, -25)
+    # turn_angle(-5, 25)
+    set_arm_height(23, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+    # Skills
+    wait(250)
+    turn_angle(-80, 25)
+    drive_cm(100, 25)
+
+
+def auton_left():
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(-65, 25)
+    drive_cm(55, 25)
+    wait(50)
+    drive_cm(4, -25)
+    turn_angle(5, 25)
+    set_arm_height(25, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+
 ##############################
 ### USER CONTROL FUNCTIONS ###
 ##############################
 
 
-def control_drive() -> None:
+def control_drivetrain() -> None:
     """Handle user control for the drivetrain."""
-    # Get actual inputs from input curve map
+    # Get actual inputs using input curve
     drive_input = get_output_from_input_curve(
         controller.axis3.position(),
         DRIVE_NEUTRAL_DEADZONE,
@@ -694,32 +793,26 @@ def control_drive() -> None:
         STEER_NEGATIVE_BASE,
     )
 
-    # Handle multipliers
+    # Handle multipliers to limit speed
     drive_input *= DRIVE_SPEED_MULTIPLIER
     steer_input *= STEER_SPEED_MULTIPLIER
 
-    # Get amounts to move each motor
+    # Get speed for each motor based on drive and steer input
     left_motor_speed, right_motor_speed = get_motors_from_inputs(
         drive_input, steer_input
     )
 
-    # Control left motor
+    # Control left drive motors
     if left_motor_speed == 0:
         left_drive_motors.stop()
     else:
-        if left_motor_speed > 0:
-            left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
-        else:
-            left_drive_motors.spin(REVERSE, (left_motor_speed * -1), PERCENT)
+        left_drive_motors.spin(FORWARD, left_motor_speed, PERCENT)
 
-    # Control right motor
+    # Control right drive motors
     if right_motor_speed == 0:
         right_drive_motors.stop()
     else:
-        if right_motor_speed > 0:
-            right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
-        else:
-            right_drive_motors.spin(REVERSE, (right_motor_speed * -1), PERCENT)
+        right_drive_motors.spin(FORWARD, right_motor_speed, PERCENT)
 
 
 def control_arm() -> None:
@@ -754,10 +847,6 @@ def control_toggle(button_a_pressed: bool) -> bool:
     return button_a_pressed
 
 
-def run_toggle():
-    toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
-
-
 def user_control() -> None:
     """Handle all functionality required for the user control period."""
     # Create timer object
@@ -771,7 +860,7 @@ def user_control() -> None:
         timer.clear()
 
         # Run control functions
-        control_drive()
+        control_drivetrain()
         control_arm()
         button_a_pressed = control_toggle(button_a_pressed)
 
@@ -1311,36 +1400,6 @@ def test_set_arm_height() -> None:
         wait(20)
 
 
-def test_drive_cm_deprecated() -> None:
-    """**Deprecated**
-
-    ____
-
-    Allows user to select distance and speed to test, and then calls
-    drive_cm with those values."""
-    # Get distance
-    distance_selected = get_numeric_value(25, 5, 0, None, "distance")
-
-    # Go back if back button was pressed
-    if distance_selected is None:
-        select_low_level_function_test()
-        return
-
-    # Get speed
-    speed_selected = get_numeric_value(50, 5, -100, 100, "speed")
-
-    # Go back if back button was pressed
-    if speed_selected is None:
-        test_drive_cm()
-        return
-
-    # Run drive cm with selected values
-    controller.screen.clear_screen()
-    controller.screen.set_cursor(1, 1)
-    controller.screen.print(speed_selected)
-    drive_cm(distance_selected, speed_selected)
-
-
 def select_autonomous_route_a_team(wait_for_selection: bool) -> None:
     menu = TwoOptionTouchscreen(
         "Team",
@@ -1440,93 +1499,11 @@ def set_autonomous_route_right():
     autonomous_route["route"] = score_right_autonomous
 
 
-def get_numeric_value(
-    default_value: float,
-    step: float,
-    minimum_value: float | None,
-    maximum_value: float | None,
-    value_name: str,
-) -> float | None:
-    """**Deprecated**
-
-    ____
-
-    Creates an interactive interface where the user can select a numeric
-    value.
-
-    Allows the user to press up and down arrows to increase or decrease the
-    value by the step given as a parameter.  Makes sure that this value remains
-    within the minimum and maximum specified value (both inclusive).  Checks
-    for button a or b to be pressed.  If A, it returns the selected value.  If
-    B, it returns None, to signify that the user wants to go back.  Runs this
-    UI loop at a 50hz speed.
-
-    Args:
-        default_value: The default value to set to at the start.
-        step: The amount to go up or down for each button press.
-        minimum_value: The minimum (inclusively) that the value can be.
-        maximum_value: The maximum (inclusively) that the value can be.
-        value_name: The name to print to the screen while selecting the value.
-
-    Returns:
-        The number selected if button A is pressed.  None if the user has
-            pressed button B, and didn't want to select a value.
-    """
-    # Set default value
-    selected_value = default_value
-
-    # Create state tracking variables
-    button_a_previously_pressed = True
-    button_b_previously_pressed = True
-    button_up_previously_pressed = True
-    button_down_previously_pressed = True
-
-    # Start ui loop
-    while True:
-        # Print info
-        controller.screen.clear_screen()
-        controller.screen.set_cursor(1, 1)
-        controller.screen.print("Up and down to set.")
-        controller.screen.set_cursor(2, 1)
-        controller.screen.print("A to select.")
-        controller.screen.set_cursor(3, 1)
-        controller.screen.print(value_name)
-        controller.screen.set_cursor(4, 1)
-        controller.screen.print("Current: " + str(selected_value))
-
-        # Check if up pressed
-        if controller.buttonUp.pressing() and not button_up_previously_pressed:
-            selected_value += step
-            if maximum_value is not None and selected_value > maximum_value:
-                selected_value = maximum_value
-
-        # Check if down pressed
-        if controller.buttonDown.pressing() and not button_down_previously_pressed:
-            selected_value -= step
-            if minimum_value is not None and selected_value < minimum_value:
-                selected_value = minimum_value
-
-        # Check if button a pressed
-        if controller.buttonA.pressing() and not button_a_previously_pressed:
-            return selected_value
-
-        # Check if button b pressed
-        if controller.buttonB.pressing() and not button_b_previously_pressed:
-            return None
-
-        # Update states
-        button_a_previously_pressed = controller.buttonA.pressing()
-        button_b_previously_pressed = controller.buttonB.pressing()
-        button_up_previously_pressed = controller.buttonUp.pressing()
-        button_down_previously_pressed = controller.buttonDown.pressing()
-
-        # Limit UI to 50hz
-        wait(20)
-
-
 ###########################################
 ### TESTING STUFF GOES HERE TEMPORARILY ###
 ###########################################
+
+# todo: actually do something with this stuff
 
 DISTANCE_FROM_CENTER = in_to_cm(5)
 
@@ -1585,72 +1562,6 @@ def turn_to_tag(tag_id: int) -> None:
 
     # Drive the correct distance
     # drive_cm(distance, 25)
-
-
-def auton_right():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(65, 25)
-    drive_cm(55, 25)
-    wait(250)
-    drive_cm(9, -25)
-    # turn_angle(-5, 25)
-    set_arm_height(23, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
-
-    # Skills
-    # wait(250)
-    # turn_angle(-80, 25)
-    # drive_cm(100, 25)
-
-
-def skills():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(65, 25)
-    drive_cm(55, 25)
-    wait(250)
-    drive_cm(9, -25)
-    # turn_angle(-5, 25)
-    set_arm_height(23, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
-
-    # Skills
-    wait(250)
-    turn_angle(-80, 25)
-    drive_cm(100, 25)
-
-
-def auton_left():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(-65, 25)
-    drive_cm(55, 25)
-    wait(50)
-    drive_cm(4, -25)
-    turn_angle(5, 25)
-    set_arm_height(25, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
-
-    # Old
-    # wait(100)
-    # drive_cm(20, -25)
-    # turn_angle(-70, 25)
-    # close_claw()
-    # drive_cm(28, 25)
-    # open_claw()
 
 
 #####################
