@@ -83,9 +83,9 @@ ROTATION_SENSOR_MAX_ADD_TURN_ANGLE = 90
 UPPER_ARM_EXTRA_ANGLE_OFFSET = -5
 """An extra offset to be added to the upper arms of the DR4B to account for the
 lower and upper arm angle not being perfectly equal."""
-ARM_PIVOT_HEIGHT: float = in_to_cm(14.5)
+ARM_PIVOT_HEIGHT: float = in_to_cm(14)
 """The height of the pivot point for the arm in CM."""
-ARM_CENTER_LINK_HEIGHT: float = in_to_cm(9.5)
+ARM_CENTER_LINK_HEIGHT: float = in_to_cm(3.5)
 SLOW_SPEED: float = 20
 """The speed to move the arm when close to the desired height, as a percent."""
 SLOW_SPEED_TOLERANCE: float = 5
@@ -93,9 +93,9 @@ SLOW_SPEED_TOLERANCE: float = 5
 CLOSE_ENOUGH_TOLERANCE: float = 2
 """The distance where the arm is considered close enough to the target and
 stops moving, in CM"""
-ARM_MIN_HEIGHT: float = in_to_cm(4)
+ARM_MIN_HEIGHT: float = 20
 """The minimum height of the arm, in CM."""
-ARM_MAX_HEIGHT: float = in_to_cm(38.4)
+ARM_MAX_HEIGHT: float = 95
 """The maximum height of the arm, in CM."""
 ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
@@ -352,15 +352,16 @@ def calculate_rotation_sensor_offset(
 
 
 def get_height_from_angle(
-    angle: float, arm_length: float, pivot_height: float, center_link_height: float
+    lower_bars_angle: float, upper_bars_angle: float, arm_length: float, pivot_height: float, center_link_height: float
 ) -> float:
     """Get the height of the end of a rotating arm from its angle.  Only works
     for double reverse 4 bar arms.
 
     Args:
-        angle: The angle that the rotating arm is at, in degrees, between 0 and
-            180, where 0 represents directly vertical up and 180 represents
-            vertical down.
+        lower_bars_angle: The angle that the lower rotating arm is at, in
+            degrees, between 0 and 180, where 0 represents directly vertical up
+            and 180 represents vertically down.
+        upper_bars_angle: The same as lower_bars_angle, but for the upper bars.
         arm_length: The length of the rotating arm, from the pivot to the end
             where height is being measured from.
         pivot_height: The height from the ground that the pivot point is.
@@ -372,23 +373,27 @@ def get_height_from_angle(
             was used for arm_length and pivot_height.
 
     Raises:
-        ValueError: If angle is not within the range of 0 to 180 inclusively,
-            or it arm_length or pivot_height are not positive.
+        ValueError: If either angle is not within the range of 0 to 180
+            inclusively, or it arm_length, pivot_height, or center_link_height
+            are not above 0.
     """
-    # todo: make this modified so that the height of 4 bars is separate from other
     # Check for values in range
-    check_in_range(angle, 0, 180, True, True)
+    check_in_range(lower_bars_angle, 0, 180, True, True)
+    check_in_range(upper_bars_angle, 0, 180, True, True)
     check_in_range(arm_length, 0, None, False, True)
     check_in_range(pivot_height, 0, None, False, True)
     check_in_range(center_link_height, 0, None, False, True)
 
     # Get arm distance from pivot
-    angle_in_radians = degrees_to_radians(angle)
-    arm_height_from_pivot = math.cos(angle_in_radians) * arm_length
+    lower_bars_angle_radians = degrees_to_radians(lower_bars_angle)
+    upper_bars_angle_radians = degrees_to_radians(upper_bars_angle)
 
-    # Get actual height
-    height = 2 * arm_height_from_pivot + pivot_height + center_link_height
+    # Get heights of each 4 bar lift
+    lower_bars_height = math.cos(lower_bars_angle_radians) * arm_length
+    upper_bars_height = math.cos(upper_bars_angle_radians) * arm_length
 
+    # Get actual height with all data
+    height = pivot_height + lower_bars_height + center_link_height + upper_bars_height
     return height
 
 
@@ -666,42 +671,31 @@ def set_arm_height(height: float, speed: float) -> None:
     check_in_range(height, ARM_MIN_HEIGHT, ARM_MAX_HEIGHT, True, True)
     check_in_range(speed, -100, 100, True, True)
 
-    # Start feedback loop
     while True:
         # Get height
         angle = arm_rotation.angle(DEGREES)
-        angle = calculate_rotation_sensor_offset(
-            angle,
-            ROTATION_SENSOR_MULTIPLIER,
-            ROTATION_SENSOR_OFFSET,
-            ROTATION_SENSOR_MAX_ADD_TURN_ANGLE,
-        )
-        current_height = get_height_from_angle(
-            angle, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT
-        )
+        angle = calculate_rotation_sensor_offset(angle, ROTATION_SENSOR_MULTIPLIER, ROTATION_SENSOR_OFFSET, ROTATION_SENSOR_MAX_ADD_TURN_ANGLE)
+        current_height = get_height_from_angle(angle, angle+UPPER_ARM_EXTRA_ANGLE_OFFSET, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT)
 
-        # Get speed
+        controller.screen.clear_screen();controller.screen.set_cursor(1,1);controller.screen.print(current_height, precision=4)
+
+        # Check if close enough
+        if abs(current_height - height) <= CLOSE_ENOUGH_TOLERANCE:
+            claw_arm_motors.stop()
+            break
+
+        # Check if within slow tolerance and adjust speed
         if abs(current_height - height) <= SLOW_SPEED_TOLERANCE:
             current_speed = SLOW_SPEED
         else:
             current_speed = speed
 
-        # Spin motor
-        if (
-            current_height > height
-            and abs(current_height - height) > CLOSE_ENOUGH_TOLERANCE
-        ):
+        # Move the motor in the right direction
+        if current_height > height:
             claw_arm_motors.spin(REVERSE, current_speed, PERCENT)
-        elif (
-            current_height < height
-            and abs(current_height - height) > CLOSE_ENOUGH_TOLERANCE
-        ):
+        else:
             claw_arm_motors.spin(FORWARD, current_speed, PERCENT)
-        elif abs(current_height - height) <= CLOSE_ENOUGH_TOLERANCE:
-            claw_arm_motors.stop()
-            break
 
-        # Limit to 100hz
         wait(10, MSEC)
 
 
@@ -1600,8 +1594,8 @@ if __name__ == "__main__":
     )
     """The motor group that changes the height of the arm that the claw is on,
     forward will lift the arm up."""
-    toggle_motor: Motor = Motor(Ports.PORT9, GearSetting.RATIO_18_1, False)
-    arm_rotation = Rotation(Ports.PORT7)
+    # toggle_motor: Motor = Motor(Ports.PORT9, GearSetting.RATIO_18_1, False)
+    arm_rotation = Rotation(Ports.PORT9)
     ai_vision = AiVision(Ports.PORT11)
 
     # Check mode
