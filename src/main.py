@@ -73,10 +73,16 @@ TURNING_MULTIPLIER: float = 1.05
 # Rotating arm constants
 ROTATING_ARM_LENGTH: float = in_to_cm(11.5)
 """The length of the rotating arm in CM."""
-ROTATION_SENSOR_OFFSET: float = -217
+ROTATION_SENSOR_OFFSET: float = 400
 """The number to be added to whatever the rotation sensor reads to account for
 misalignment between rotation sensor range and expected range."""
 ROTATION_SENSOR_MULTIPLIER = -1
+"""The number to be multiplied by the rotation sensor value."""
+ROTATION_SENSOR_MAX_ADD_TURN_ANGLE = 90
+"""The maximum angle to add a turn to during calculation."""
+UPPER_ARM_EXTRA_ANGLE_OFFSET = -5
+"""An extra offset to be added to the upper arms of the DR4B to account for the
+lower and upper arm angle not being perfectly equal."""
 ARM_PIVOT_HEIGHT: float = in_to_cm(14.5)
 """The height of the pivot point for the arm in CM."""
 ARM_CENTER_LINK_HEIGHT: float = in_to_cm(9.5)
@@ -93,14 +99,6 @@ ARM_MAX_HEIGHT: float = in_to_cm(38.4)
 """The maximum height of the arm, in CM."""
 ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
-
-
-# todo: move this to a better spot
-def rotation_sensor_function(angle):
-    angle += ROTATION_SENSOR_OFFSET
-    angle *= ROTATION_SENSOR_MULTIPLIER
-    angle += 180
-    return angle
 
 
 # X input curve constants
@@ -318,6 +316,41 @@ def get_output_from_input_curve(
     return input_value
 
 
+def calculate_rotation_sensor_offset(
+    angle: float, multiplier: float, offset: float, max_add_turn: float
+) -> float:
+    """Get the actual value of the rotation sensor based on what it reads and
+    the offsets.
+
+    Args:
+        angle: The angle that the sensor is reading.
+        multiplier: The number to multiply by the reading.
+        offset: The number to be added to the angle after multiplying.
+        max_add_turn: The maximum angle to add a turn to, helping with carrying
+            over the 360 degree limit, inclusive.
+
+    Returns:
+        The value that is actually applicable to the rotation sensor, based on
+            the inputs, between 0 and 360.
+
+    Raises:
+        ValueError: If angle is not within a range of 0 - 360, inclusively.
+    """
+    # Raise value errors
+    check_in_range(angle, 0, 360, True, True)
+
+    # Handle adding a turn
+    if angle <= max_add_turn:
+        angle += 360
+
+    # Handle multiplier and offset
+    angle *= multiplier
+    angle += offset
+
+    # Return the final calculated value
+    return angle % 360
+
+
 def get_height_from_angle(
     angle: float, arm_length: float, pivot_height: float, center_link_height: float
 ) -> float:
@@ -357,30 +390,6 @@ def get_height_from_angle(
     height = 2 * arm_height_from_pivot + pivot_height + center_link_height
 
     return height
-
-
-# todo: move this to a better spot and change it a bit
-def calculate_rotation_sensor_offset(
-    angle: float, multiplier: float, offset: float, carry_over_max: float
-) -> float:
-    # Handle initial carry over stuff
-    if angle <= carry_over_max:
-        angle += 360
-
-    # Handle slope for linear formula
-    angle *= multiplier
-
-    # Handle offset
-    angle += offset
-
-    # Undo initial carry over
-    angle %= 360
-
-    return angle
-
-    # 217 = 180
-    # 307 = 90
-    # 37 (397) = 0
 
 
 ############################
@@ -658,15 +667,15 @@ def set_arm_height(height: float, speed: float) -> None:
     check_in_range(speed, -100, 100, True, True)
 
     # Start feedback loop
-    angle = arm_rotation.angle(DEGREES)
-    angle = rotation_sensor_function(angle)
-    current_height = get_height_from_angle(
-        angle, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT
-    )
     while True:
         # Get height
         angle = arm_rotation.angle(DEGREES)
-        angle = rotation_sensor_function(angle)
+        angle = calculate_rotation_sensor_offset(
+            angle,
+            ROTATION_SENSOR_MULTIPLIER,
+            ROTATION_SENSOR_OFFSET,
+            ROTATION_SENSOR_MAX_ADD_TURN_ANGLE,
+        )
         current_height = get_height_from_angle(
             angle, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT
         )
