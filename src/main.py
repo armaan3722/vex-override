@@ -401,6 +401,24 @@ def get_height_from_angle(
 ### AUTONOMOUS FUNCTIONS ###
 ############################
 
+# 2 option touchscreen
+    # define drawing function for specific buttons
+    # state management for buttons
+    # screen clicked controlling for buttons
+
+# 4 option touchscreen
+
+# 6 option touchscreen
+
+# touchscreen menu class that needs to be inherited only
+    # drawing function for confirm button
+
+
+def select_autonomous_route():
+    controller.screen.clear_screen()
+    controller.screen.set_cursor(1, 1)
+    controller.screen.print("Select auton")
+
 
 # todo: is there any way I can use this for auto route selection?
 class TwoOptionTouchscreen:
@@ -1475,23 +1493,23 @@ def set_score_right():
     autonomous_route["direction"] = "right"
 
 
-def select_autonomous_route():
-    if autonomous_route["run"] == False:
-        autonomous_route["route"] = do_nothing_callback
-        return
-
-    if autonomous_route["team"] == "red":
-        if autonomous_route["direction"] == "left":
-            autonomous_route["route"] = score_left_autonomous
-        else:
-            autonomous_route["route"] = score_right_autonomous
-    elif autonomous_route["team"] == "blue":
-        if autonomous_route["direction"] == "right":
-            autonomous_route["route"] = score_left_double_autonomous
-        else:
-            autonomous_route["route"] = score_right_double_autonomous
-    else:
-        autonomous_route["route"] = do_nothing_callback
+# def select_autonomous_route():
+#     if autonomous_route["run"] == False:
+#         autonomous_route["route"] = do_nothing_callback
+#         return
+#
+#     if autonomous_route["team"] == "red":
+#         if autonomous_route["direction"] == "left":
+#             autonomous_route["route"] = score_left_autonomous
+#         else:
+#             autonomous_route["route"] = score_right_autonomous
+#     elif autonomous_route["team"] == "blue":
+#         if autonomous_route["direction"] == "right":
+#             autonomous_route["route"] = score_left_double_autonomous
+#         else:
+#             autonomous_route["route"] = score_right_double_autonomous
+#     else:
+#         autonomous_route["route"] = do_nothing_callback
 
 
 def set_autonomous_route_left():
@@ -1609,8 +1627,8 @@ if __name__ == "__main__":
         # select_autonomous_route_a_team(True)
         # select_autonomous_route_b_exists(True)
         # select_scoring_direction(True)
-        # select_autonomous_route()
         competition = Competition(user_control, auton_left)
+        select_autonomous_route()
     else:
         start_testing_mode()
         # auton_right()
