@@ -414,6 +414,40 @@ def get_height_from_angle(
 
 # 6 option touchscreen
 
+
+class TouchscreenSelection():
+    def draw_menu(self, clear_screen: bool):
+        """Clear screen and draw part of the menu."""
+        # Clear the screen
+        if clear_screen:
+            brain.screen.clear_screen()
+
+        # Draw the rectangle
+        brain.screen.set_pen_color(Color.TRANSPARENT)
+        brain.screen.draw_rectangle(10, 190, 460, 40, Color.GREEN)
+
+        # Print text into the rectangle
+        brain.screen.set_pen_color(Color.BLACK)
+        string_width = brain.screen.get_string_width("Confirm selection")
+        string_height = brain.screen.get_string_height("Confirm selection")
+        brain.screen.print_at("Confirm selection", x = 240 - (string_width / 2), y = 205 + (string_height / 2), opaque=False)
+
+    def screen_clicked(self):
+        """Run code for whenever the screen is pressed."""
+        # Get x and y
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
+
+        # Check if confirm button pressed
+        if 10 <= click_x <= 470 and 190 <= click_y <= 230:
+            controller.screen.clear_screen()
+            controller.screen.set_cursor(1, 1)
+            controller.screen.print("Selected")
+            disable_event_listeners()
+
+    def start_event_listeners(self):
+        on_screen_press["screen"] = self.screen_clicked
+
 # touchscreen menu class that needs to be inherited only
 # drawing function for confirm button
 
@@ -422,6 +456,10 @@ def select_autonomous_route():
     controller.screen.clear_screen()
     controller.screen.set_cursor(1, 1)
     controller.screen.print("Select auton")
+
+    menu = TouchscreenSelection()
+    menu.draw_menu(True)
+    menu.start_event_listeners()
 
 
 # todo: is there any way I can use this for auto route selection?
@@ -1606,6 +1644,15 @@ def turn_to_tag(tag_id: int) -> None:
 ### STARTING CODE ###
 #####################
 
+def pre_autonomous() -> None:
+    """The code to run before the autonomous period, but called after the
+    competition object is created."""
+    # Create the event listeners
+    create_event_listeners()
+
+    # Get the autonomous route
+    select_autonomous_route()
+
 if __name__ == "__main__":
     # Create objects
     brain = Brain()
@@ -1644,8 +1691,8 @@ if __name__ == "__main__":
         # select_autonomous_route_b_exists(True)
         # select_scoring_direction(True)
         competition = Competition(user_control, auton_left)
-        create_event_listeners()
-        select_autonomous_route_a_team(True)
+        pre_autonomous()
+        # select_autonomous_route_a_team(True)
         # select_autonomous_route()
     else:
         start_testing_mode()
