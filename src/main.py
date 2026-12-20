@@ -415,7 +415,7 @@ def get_height_from_angle(
 # 6 option touchscreen
 
 
-class TouchscreenSelection():
+class TouchscreenSelection:
     def draw_menu(self, clear_screen: bool):
         """Clear screen and draw part of the menu."""
         # Clear the screen
@@ -430,7 +430,12 @@ class TouchscreenSelection():
         brain.screen.set_pen_color(Color.BLACK)
         string_width = brain.screen.get_string_width("Confirm selection")
         string_height = brain.screen.get_string_height("Confirm selection")
-        brain.screen.print_at("Confirm selection", x = 240 - (string_width / 2), y = 205 + (string_height / 2), opaque=False)
+        brain.screen.print_at(
+            "Confirm selection",
+            x=240 - (string_width / 2),
+            y=205 + (string_height / 2),
+            opaque=False,
+        )
 
     def screen_clicked(self):
         """Run code for whenever the screen is pressed."""
@@ -443,13 +448,97 @@ class TouchscreenSelection():
             controller.screen.clear_screen()
             controller.screen.set_cursor(1, 1)
             controller.screen.print("Selected")
+            brain.screen.clear_screen()
             disable_event_listeners()
+
+
+class TwoOptionTouchscreenSelection(TouchscreenSelection):
+    def __init__(
+        self,
+        left_button_name,
+        left_button_colour,
+        right_button_name,
+        right_button_colour,
+        auton_route_key
+    ):
+        self.left_button_name = left_button_name
+        self.left_button_colour = left_button_colour
+        self.right_button_name = right_button_name
+        self.right_button_colour = right_button_colour
+        self.auton_route_key = auton_route_key
+
+        self.button_selected = None
+
+    def draw_menu(self, clear_screen: bool):
+        # Clear the screen
+        if clear_screen:
+            brain.screen.clear_screen()
+
+        # Draw the left button
+        if self.button_selected == "left":
+            brain.screen.set_pen_color(self.left_button_colour)
+            brain.screen.set_fill_color(Color.TRANSPARENT)
+        else:
+            brain.screen.set_pen_color(Color.BLACK)
+            brain.screen.set_fill_color(self.left_button_colour)
+
+        brain.screen.draw_rectangle(10, 10, 220, 160)
+        brain.screen.print_at(
+            self.left_button_name,
+            x=120 - (brain.screen.get_string_width(self.left_button_name) / 2),
+            y=85 + (brain.screen.get_string_height(self.left_button_name) / 2),
+            opaque=False,
+        )
+
+        # Draw the right button
+        if self.button_selected == "right":
+            brain.screen.set_pen_color(self.right_button_colour)
+            brain.screen.set_fill_color(Color.TRANSPARENT)
+        else:
+            brain.screen.set_pen_color(Color.BLACK)
+            brain.screen.set_fill_color(self.right_button_colour)
+
+        brain.screen.draw_rectangle(250, 10, 220, 160)
+        brain.screen.print_at(
+            self.right_button_name,
+            x=360 - (brain.screen.get_string_width(self.right_button_name) / 2),
+            y=85 + (brain.screen.get_string_height(self.right_button_name) / 2),
+            opaque=False,
+        )
+
+        # Do all drawing for parent class
+        super().draw_menu(False)
+
+    def screen_clicked(self):
+        # Check parent class screen click
+        super().screen_clicked()
+
+        # Get x and y of click
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
+
+        # Check if within the left button
+        if 10 <= click_x <= 230 and 10 <= click_y <= 170:
+            self.button_selected = "left"
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.left_button_name
+            return
+
+        if 250 <= click_x <= 470 and 10 <= click_y <= 170:
+            self.button_selected = "right"
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.right_button_name
+            return
 
     def start_event_listeners(self):
         on_screen_press["screen"] = self.screen_clicked
 
-# touchscreen menu class that needs to be inherited only
-# drawing function for confirm button
+
+def temp():
+    controller.screen.clear_screen()
+    controller.screen.set_cursor(1, 1)
+    controller.screen.print("temp")
+    on_screen_press["screen"] = do_nothing_callback
 
 
 def select_autonomous_route():
@@ -457,9 +546,9 @@ def select_autonomous_route():
     controller.screen.set_cursor(1, 1)
     controller.screen.print("Select auton")
 
-    menu = TouchscreenSelection()
-    menu.draw_menu(True)
+    menu = TwoOptionTouchscreenSelection("Left", Color.RED, "Right", Color.RED, "temp_test")
     menu.start_event_listeners()
+    menu.draw_menu(True)
 
 
 # todo: is there any way I can use this for auto route selection?
@@ -977,7 +1066,6 @@ def run_button_functions(button_pressed: str) -> None:
 
 
 def run_screen_functions() -> None:
-    disable_event_listeners()
     on_screen_press["screen"]()
 
 
@@ -1003,6 +1091,7 @@ def disable_event_listeners() -> None:
     on_button_presses["button_b"] = do_nothing_callback
     on_button_presses["button_up"] = do_nothing_callback
     on_button_presses["button_down"] = do_nothing_callback
+    on_screen_press["screen"] = do_nothing_callback
 
 
 class SelectionHandler:
@@ -1644,6 +1733,7 @@ def turn_to_tag(tag_id: int) -> None:
 ### STARTING CODE ###
 #####################
 
+
 def pre_autonomous() -> None:
     """The code to run before the autonomous period, but called after the
     competition object is created."""
@@ -1652,6 +1742,7 @@ def pre_autonomous() -> None:
 
     # Get the autonomous route
     select_autonomous_route()
+
 
 if __name__ == "__main__":
     # Create objects
