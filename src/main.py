@@ -352,7 +352,11 @@ def calculate_rotation_sensor_offset(
 
 
 def get_height_from_angle(
-    lower_bars_angle: float, upper_bars_angle: float, arm_length: float, pivot_height: float, center_link_height: float
+    lower_bars_angle: float,
+    upper_bars_angle: float,
+    arm_length: float,
+    pivot_height: float,
+    center_link_height: float,
 ) -> float:
     """Get the height of the end of a rotating arm from its angle.  Only works
     for double reverse 4 bar arms.
@@ -402,16 +406,16 @@ def get_height_from_angle(
 ############################
 
 # 2 option touchscreen
-    # define drawing function for specific buttons
-    # state management for buttons
-    # screen clicked controlling for buttons
+# define drawing function for specific buttons
+# state management for buttons
+# screen clicked controlling for buttons
 
 # 4 option touchscreen
 
 # 6 option touchscreen
 
 # touchscreen menu class that needs to be inherited only
-    # drawing function for confirm button
+# drawing function for confirm button
 
 
 def select_autonomous_route():
@@ -692,10 +696,23 @@ def set_arm_height(height: float, speed: float) -> None:
     while True:
         # Get height
         angle = arm_rotation.angle(DEGREES)
-        angle = calculate_rotation_sensor_offset(angle, ROTATION_SENSOR_MULTIPLIER, ROTATION_SENSOR_OFFSET, ROTATION_SENSOR_MAX_ADD_TURN_ANGLE)
-        current_height = get_height_from_angle(angle, angle+UPPER_ARM_EXTRA_ANGLE_OFFSET, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT)
+        angle = calculate_rotation_sensor_offset(
+            angle,
+            ROTATION_SENSOR_MULTIPLIER,
+            ROTATION_SENSOR_OFFSET,
+            ROTATION_SENSOR_MAX_ADD_TURN_ANGLE,
+        )
+        current_height = get_height_from_angle(
+            angle,
+            angle + UPPER_ARM_EXTRA_ANGLE_OFFSET,
+            ROTATING_ARM_LENGTH,
+            ARM_PIVOT_HEIGHT,
+            ARM_CENTER_LINK_HEIGHT,
+        )
 
-        controller.screen.clear_screen();controller.screen.set_cursor(1,1);controller.screen.print(current_height, precision=4)
+        controller.screen.clear_screen()
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(current_height, precision=4)
 
         # Check if close enough
         if abs(current_height - height) <= CLOSE_ENOUGH_TOLERANCE:
@@ -1624,11 +1641,12 @@ if __name__ == "__main__":
         testing = False
 
     if not testing:
-        # select_autonomous_route_a_team(True)
         # select_autonomous_route_b_exists(True)
         # select_scoring_direction(True)
         competition = Competition(user_control, auton_left)
-        select_autonomous_route()
+        create_event_listeners()
+        select_autonomous_route_a_team(True)
+        # select_autonomous_route()
     else:
         start_testing_mode()
         # auton_right()
