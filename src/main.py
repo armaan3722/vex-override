@@ -723,7 +723,25 @@ def run_toggle():
     toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
 
 
+def auton_left():
+    """The autonomous route for scoring on the left."""
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(-65, 25)
+    drive_cm(55, 25)
+    wait(50)
+    drive_cm(4, -25)
+    turn_angle(5, 25)
+    set_arm_height(25, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+
 def auton_right():
+    """The autonomous route for scoring on the right."""
     run_toggle()
     run_toggle()
     drive_cm(10, 25)
@@ -740,6 +758,7 @@ def auton_right():
 
 
 def skills():
+    """The autonomous route for skills."""
     run_toggle()
     run_toggle()
     drive_cm(10, 25)
@@ -758,22 +777,6 @@ def skills():
     wait(250)
     turn_angle(-80, 25)
     drive_cm(100, 25)
-
-
-def auton_left():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(-65, 25)
-    drive_cm(55, 25)
-    wait(50)
-    drive_cm(4, -25)
-    turn_angle(5, 25)
-    set_arm_height(25, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
 
 
 ##############################
