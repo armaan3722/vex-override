@@ -1,13 +1,12 @@
+# region Imports
 import math
 
 if __name__ == "__main__":
     from vex import *
-
-#########################
-### UTILITY FUNCTIONS ###
-#########################
+# endregion
 
 
+# region Utility functions
 def do_nothing_callback() -> None:
     """A callback that does nothing."""
 
@@ -36,10 +35,9 @@ def degrees_to_radians(angle: float) -> float:
     return angle * (math.pi / 180)
 
 
-###################################
-### EVENT LISTENER DICTIONARIES ###
-###################################
+# endregion
 
+# region Event listener and autonomous data
 on_button_presses = {
     "button_a": do_nothing_callback,
     "button_b": do_nothing_callback,
@@ -52,12 +50,72 @@ on_screen_press = {"screen": do_nothing_callback}
 """What function should be run on screen presses."""
 
 autonomous_route = {}
+# endregion
 
 
-#################
-### CONSTANTS ###
-#################
+# region Manage event listeners
+def run_button_functions(button_pressed: str) -> None:
+    """Runs the correct functions based on on_button_presses dictionary.
 
+    Args:
+        button_pressed: The button pressed.  This value should be a, b, up, or
+            down.
+
+    Raises:
+        ValueError: If button_pressed is not a, b, up, or down.
+    """
+    # Create temporary dictionary
+    temp_dictionary = on_button_presses.copy()
+
+    if button_pressed == "a":
+        disable_event_listeners()
+        temp_dictionary["button_a"]()
+    elif button_pressed == "b":
+        disable_event_listeners()
+        temp_dictionary["button_b"]()
+    elif button_pressed == "up":
+        temp_dictionary["button_up"]()
+    elif button_pressed == "down":
+        temp_dictionary["button_down"]()
+    else:
+        raise ValueError("Invalid button pressed.")
+
+
+def run_screen_functions() -> None:
+    """A callback to pass into the brain screen pressed callback that just runs
+    whatever is in the dictionary."""
+    on_screen_press["screen"]()
+
+
+def create_event_listeners() -> None:
+    """Creates event listeners for buttons.
+
+    Connects buttons A, B, Up, and Down to event listeners using the
+    run_button_functions function.
+    """
+    controller.buttonA.pressed(run_button_functions, ("a",))
+    controller.buttonB.pressed(run_button_functions, ("b",))
+    controller.buttonUp.pressed(run_button_functions, ("up",))
+    controller.buttonDown.pressed(run_button_functions, ("down",))
+    brain.screen.pressed(run_screen_functions)
+
+
+def disable_event_listeners() -> None:
+    """Disables button event listeners.
+
+    Disables event listeners for buttonA, buttonB, buttonUp, and buttonDown.
+    """
+    on_button_presses["button_a"] = do_nothing_callback
+    on_button_presses["button_b"] = do_nothing_callback
+    on_button_presses["button_up"] = do_nothing_callback
+    on_button_presses["button_down"] = do_nothing_callback
+    on_screen_press["screen"] = do_nothing_callback
+
+
+# endregion
+
+
+# region Constants
 # Robot property constants
 DRIVE_WHEELS_DIAMETER: float = in_to_cm(2.75)
 """Diameter in CM."""
@@ -100,7 +158,6 @@ ARM_MAX_HEIGHT: float = 95
 ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
 
-
 # X input curve constants
 DRIVE_MIN_DEADZONE = 5
 DRIVE_NEUTRAL_DEADZONE = 5
@@ -116,12 +173,10 @@ STEER_MAX_DEADZONE = 1
 STEER_POSITIVE_BASE = 80
 STEER_NEGATIVE_BASE = 80
 STEER_SPEED_MULTIPLIER = 0.45
-
-######################
-### MATH FUNCTIONS ###
-######################
+# endregion
 
 
+# region Math functions
 def check_in_range(
     input_value: float,
     min_value: float | None = None,
@@ -401,20 +456,11 @@ def get_height_from_angle(
     return height
 
 
-############################
-### AUTONOMOUS FUNCTIONS ###
-############################
-
-# 2 option touchscreen
-# define drawing function for specific buttons
-# state management for buttons
-# screen clicked controlling for buttons
-
-# 4 option touchscreen
-
-# 6 option touchscreen
+# endregion
 
 
+# region Autonomous
+# region Touchscreen selection menus
 class TouchscreenSelection:
     """A class for some basic functions for a touchscreen selection menu,
     intended to be inherited by other classes, not instantiated."""
@@ -572,24 +618,10 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
         on_screen_press["screen"] = self.screen_clicked
 
 
-def select_autonomous_route() -> None:
-    """Runs the menus required to select the autonomous route."""
-    controller.screen.clear_screen()
-    controller.screen.set_cursor(1, 1)
-    controller.screen.print("Select auton")
-
-    menu = TwoOptionTouchscreenSelection(
-        "Left", Color.RED, "Right", Color.RED, "temp_test"
-    )
-    menu.start_event_listeners()
-    menu.draw_menu(True)
+# endregion
 
 
-def autonomous() -> None:
-    """Control all functionality required for the autonomous period."""
-    # todo: make this read the autonomous_route dict and pick the right autonomous function to run
-
-
+# region Low level autonomous functions
 # todo: add PID to this
 def drive_cm(distance: float, speed: float) -> None:
     """Drive a distance at a set speed.
@@ -723,6 +755,10 @@ def run_toggle():
     toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
 
 
+# endregion
+
+
+# region Autonomous routes
 def auton_left():
     """The autonomous route for scoring on the left."""
     run_toggle()
@@ -779,11 +815,33 @@ def skills():
     drive_cm(100, 25)
 
 
-##############################
-### USER CONTROL FUNCTIONS ###
-##############################
+# endregion
 
 
+# region Autonomous route selection and running
+def select_autonomous_route() -> None:
+    """Runs the menus required to select the autonomous route."""
+    controller.screen.clear_screen()
+    controller.screen.set_cursor(1, 1)
+    controller.screen.print("Select auton")
+
+    menu = TwoOptionTouchscreenSelection(
+        "Left", Color.RED, "Right", Color.RED, "temp_test"
+    )
+    menu.start_event_listeners()
+    menu.draw_menu(True)
+
+
+def autonomous() -> None:
+    """Control all functionality required for the autonomous period."""
+    # todo: make this read the autonomous_route dict and pick the right autonomous function to run
+
+
+# endregion
+# endregion
+
+
+# region User control
 def control_drivetrain() -> None:
     """Handle user control for the drivetrain."""
     # Get actual inputs using input curve
@@ -879,69 +937,13 @@ def user_control() -> None:
         wait(20 - timer.time())
 
 
-####################
-### TESTING MODE ###
-####################
+# endregion
 
 
-def run_button_functions(button_pressed: str) -> None:
-    """Runs the correct functions based on on_button_presses dictionary.
-
-    Args:
-        button_pressed: The button pressed.  This value should be a, b, up, or
-            down.
-
-    Raises:
-        ValueError: If button_pressed is not a, b, up, or down.
-    """
-    # Create temporary dictionary
-    temp_dictionary = on_button_presses.copy()
-
-    if button_pressed == "a":
-        disable_event_listeners()
-        temp_dictionary["button_a"]()
-    elif button_pressed == "b":
-        disable_event_listeners()
-        temp_dictionary["button_b"]()
-    elif button_pressed == "up":
-        temp_dictionary["button_up"]()
-    elif button_pressed == "down":
-        temp_dictionary["button_down"]()
-    else:
-        raise ValueError("Invalid button pressed.")
+# region Testing mode
 
 
-def run_screen_functions() -> None:
-    """A callback to pass into the brain screen pressed callback that just runs
-    whatever is in the dictionary."""
-    on_screen_press["screen"]()
-
-
-def create_event_listeners() -> None:
-    """Creates event listeners for buttons.
-
-    Connects buttons A, B, Up, and Down to event listeners using the
-    run_button_functions function.
-    """
-    controller.buttonA.pressed(run_button_functions, ("a",))
-    controller.buttonB.pressed(run_button_functions, ("b",))
-    controller.buttonUp.pressed(run_button_functions, ("up",))
-    controller.buttonDown.pressed(run_button_functions, ("down",))
-    brain.screen.pressed(run_screen_functions)
-
-
-def disable_event_listeners() -> None:
-    """Disables button event listeners.
-
-    Disables event listeners for buttonA, buttonB, buttonUp, and buttonDown.
-    """
-    on_button_presses["button_a"] = do_nothing_callback
-    on_button_presses["button_b"] = do_nothing_callback
-    on_button_presses["button_up"] = do_nothing_callback
-    on_button_presses["button_down"] = do_nothing_callback
-    on_screen_press["screen"] = do_nothing_callback
-
-
+# region Test mode menu classes
 class SelectionHandler:
     """Handles creating a numerical selection menu."""
 
@@ -1043,6 +1045,10 @@ class SelectionHandler:
         controller.screen.print(self.current_value)
 
 
+# endregion
+
+
+# region Test mode start UI
 def start_testing_mode() -> None:
     """Starts the mode for testing robot functionality, and routes between user
     control or autonomous testing."""
@@ -1216,6 +1222,10 @@ def select_low_level_function_test() -> None:
         select_auto_test_mode()
 
 
+# endregion
+
+
+# region Test drive cm
 def test_drive_cm_a_distance_menu() -> None:
     """Get the distance for test_drive_cm"""
     # Start menu
@@ -1282,6 +1292,10 @@ def test_drive_cm() -> None:
         wait(20)
 
 
+# endregion
+
+
+# region Test turn angle
 def test_turn_angle_a_angle() -> None:
     """Get the angle for test_turn_angle."""
     # Start menu
@@ -1347,6 +1361,10 @@ def test_turn_angle() -> None:
         wait(20)
 
 
+# endregion
+
+
+# region Test set arm height
 def test_set_arm_height_a_height() -> None:
     """Get the height to move the arm to."""
     menu = SelectionHandler(
@@ -1410,10 +1428,10 @@ def test_set_arm_height() -> None:
         wait(20)
 
 
-###########################################
-### TESTING STUFF GOES HERE TEMPORARILY ###
-###########################################
+# endregion
+# endregion
 
+# region AI vision testing code
 # todo: actually do something with this stuff
 
 DISTANCE_FROM_CENTER = in_to_cm(5)
@@ -1475,11 +1493,10 @@ def turn_to_tag(tag_id: int) -> None:
     # drive_cm(distance, 25)
 
 
-#####################
-### STARTING CODE ###
-#####################
+# endregion
 
 
+# region Starting program code
 def pre_autonomous() -> None:
     """The code to run before the autonomous period, but called after the
     competition object is created."""
@@ -1536,3 +1553,4 @@ if __name__ == "__main__":
         # auton_right()
         # auton_left()
         # turn_to_tag(4)
+# endregion
