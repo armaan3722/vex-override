@@ -464,6 +464,7 @@ def get_height_from_angle(
 class TouchscreenSelection:
     """A class for some basic functions for a touchscreen selection menu,
     intended to be inherited by other classes, not instantiated."""
+
     def __init__(self) -> None:
         """Creates an empty choice confirmed instance variable."""
         self.choice_confirmed = False
@@ -478,20 +479,55 @@ class TouchscreenSelection:
         if clear_screen:
             brain.screen.clear_screen()
 
-        # Draw the rectangle
-        brain.screen.set_pen_color(Color.TRANSPARENT)
-        brain.screen.draw_rectangle(10, 190, 460, 40, Color.GREEN)
+        # Draw the button
+        self._draw_button(10, 190, 460, 40, Color.GREEN, "Confirm selection", False)
 
-        # Print text into the rectangle
-        brain.screen.set_pen_color(Color.BLACK)
-        string_width = brain.screen.get_string_width("Confirm selection")
-        string_height = brain.screen.get_string_height("Confirm selection")
+    def _draw_button(
+        self,
+        x: int,
+        y: int,
+        width: int,
+        height: int,
+        color: Color.DefinedColor,
+        text: str,
+        currently_selected: bool,
+    ) -> None:
+        """Draws a single button on the brain screen.
+
+        Args:
+            x: The x coordinate of the top left corner of the button.
+            y: The y coordinate of the top left corner of the button.
+            width: The width of the button.
+            height: The height of the button.
+            color: The color of the button.
+            text: The text to write on the button.
+            currently_selected: Whether the button has been selected.
+        """
+        # Pick right colour if currently selected
+        if currently_selected:
+            brain.screen.set_pen_color(color)
+            brain.screen.set_fill_color(Color.TRANSPARENT)
+        else:
+            brain.screen.set_pen_color(Color.BLACK)
+            brain.screen.set_fill_color(color)
+
+        # Draw the actual button
+        brain.screen.draw_rectangle(x, y, width, height)
+
+        # Write the text
+        center_x = x + (width / 2)
+        center_y = y + (height / 2) - 5
         brain.screen.print_at(
-            "Confirm selection",
-            x=240 - (string_width / 2),
-            y=205 + (string_height / 2),
+            text,
+            x=center_x - (brain.screen.get_string_width(text) / 2),
+            y=center_y + (brain.screen.get_string_height(text) / 2),
             opaque=False,
         )
+
+    def wait_for_selection(self):
+        """Waits until the confirm button has been pressed."""
+        while not self.choice_confirmed:
+            wait(100)
 
     def screen_clicked(self):
         """Run code for whenever the screen is pressed."""
@@ -499,7 +535,7 @@ class TouchscreenSelection:
         click_x = brain.screen.x_position()
         click_y = brain.screen.y_position()
 
-        # Check if confirm button pressed
+        # Check if the confirm button has been pressed
         if 10 <= click_x <= 470 and 190 <= click_y <= 230:
             controller.screen.clear_screen()
             controller.screen.set_cursor(1, 1)
@@ -513,22 +549,28 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
     def __init__(
         self,
         left_button_name: str,
-        left_button_colour: Color,
+        left_button_id: str,
+        left_button_colour: Color.DefinedColor,
         right_button_name: str,
-        right_button_colour: Color,
+        right_button_id: str,
+        right_button_colour: Color.DefinedColor,
         auton_route_key: str,
     ) -> None:
         """A class for creating a touchscreen selection menu with 2 options.
 
         This class creates a two option touchscreen selection menu, inheriting
         the basic TouchscreenSelection class.  It allows the user to pick
-        between 2 options, shows which is selected, and puts the name of
+        between 2 options, shows which is selected, and puts the id of
         whatever is chosen into the autonomous_routes dictionary.
 
         Args:
             left_button_name: The name to write on the left button.
+            left_button_id: The identifier for the left button in
+                autonomous_routes dict.
             left_button_colour: The colour for the left button.
             right_button_name: The name to write on the right button.
+            right_button_id: The identifier for the right button in
+                autonomous_routes dict.
             right_button_colour: The colour for the right button.
             auton_route_key: The key to use when storing the choice in the
                 autonomous_routes dictionary.
@@ -537,11 +579,14 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
         super().__init__()
 
         self.left_button_name = left_button_name
+        self.left_button_id = left_button_id
         self.left_button_colour = left_button_colour
-        self.right_button_name = right_button_name
-        self.right_button_colour = right_button_colour
-        self.auton_route_key = auton_route_key
 
+        self.right_button_name = right_button_name
+        self.right_button_id = right_button_id
+        self.right_button_colour = right_button_colour
+
+        self.auton_route_key = auton_route_key
         self.button_selected = None
 
     def draw_menu(self, clear_screen: bool) -> None:
@@ -554,36 +599,24 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
         if clear_screen:
             brain.screen.clear_screen()
 
-        # Draw the left button
-        if self.button_selected == "left":
-            brain.screen.set_pen_color(self.left_button_colour)
-            brain.screen.set_fill_color(Color.TRANSPARENT)
-        else:
-            brain.screen.set_pen_color(Color.BLACK)
-            brain.screen.set_fill_color(self.left_button_colour)
-
-        brain.screen.draw_rectangle(10, 10, 220, 160)
-        brain.screen.print_at(
+        # Draw the buttons
+        self._draw_button(
+            10,
+            10,
+            220,
+            160,
+            self.left_button_colour,
             self.left_button_name,
-            x=120 - (brain.screen.get_string_width(self.left_button_name) / 2),
-            y=85 + (brain.screen.get_string_height(self.left_button_name) / 2),
-            opaque=False,
+            self.button_selected == self.left_button_id,
         )
-
-        # Draw the right button
-        if self.button_selected == "right":
-            brain.screen.set_pen_color(self.right_button_colour)
-            brain.screen.set_fill_color(Color.TRANSPARENT)
-        else:
-            brain.screen.set_pen_color(Color.BLACK)
-            brain.screen.set_fill_color(self.right_button_colour)
-
-        brain.screen.draw_rectangle(250, 10, 220, 160)
-        brain.screen.print_at(
+        self._draw_button(
+            250,
+            10,
+            220,
+            160,
+            self.right_button_colour,
             self.right_button_name,
-            x=360 - (brain.screen.get_string_width(self.right_button_name) / 2),
-            y=85 + (brain.screen.get_string_height(self.right_button_name) / 2),
-            opaque=False,
+            self.button_selected == self.right_button_id,
         )
 
         # Do all drawing for parent class
@@ -607,15 +640,15 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
 
         # Check if within the left button
         if 10 <= click_x <= 230 and 10 <= click_y <= 170:
-            self.button_selected = "left"
+            self.button_selected = self.left_button_id
             self.draw_menu(True)
-            autonomous_route[self.auton_route_key] = self.left_button_name
+            autonomous_route[self.auton_route_key] = self.left_button_id
             return
 
         if 250 <= click_x <= 470 and 10 <= click_y <= 170:
-            self.button_selected = "right"
+            self.button_selected = self.right_button_id
             self.draw_menu(True)
-            autonomous_route[self.auton_route_key] = self.right_button_name
+            autonomous_route[self.auton_route_key] = self.right_button_id
             return
 
     def start_event_listeners(self) -> None:
@@ -623,10 +656,76 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
         presses."""
         on_screen_press["screen"] = self.screen_clicked
 
-    def wait_for_selection(self):
-        """Waits until the confirm button has been pressed."""
-        while not self.choice_confirmed:
-            wait(100)
+
+class FourOptionTouchscreenSelection(TouchscreenSelection):
+    def __init__(
+        self,
+        top_left_name: str,
+        top_left_id: str,
+        top_left_colour: Color.DefinedColor,
+        top_right_name: str,
+        top_right_id: str,
+        top_right_colour: Color.DefinedColor,
+        bottom_left_name: str,
+        bottom_left_id: str,
+        bottom_left_colour: Color.DefinedColor,
+        bottom_right_name: str,
+        bottom_right_id: str,
+        bottom_right_colour: Color.DefinedColor,
+        auton_route_key: str,
+    ) -> None:
+        """A class for creating a touchscreen selection menu with 4 options.
+
+        This class creates a four option touchscreen selection menu, inheriting
+        the basic TouchscreenSelection class.  It allows the user to pick
+        between four options, shows which is selected, and puts the id of
+        whatever is chosen into the autonomous_routes dictionary.
+
+        Args:
+            top_left_name: The name to write on the top left button.
+            top_left_id: The identifier for the top left button in
+                autonomous_routes dict.
+            top_left_colour: The colour for the top left button.
+            top_right_name: The name to write on the top right button.
+            top_right_id: The identifier for the top right button in
+                autonomous_routes dict.
+            top_right_colour: The colour for the top right button.
+            bottom_left_name: The name to write on the bottom left button.
+            bottom_left_id: The identifier for the bottom left button in
+                autonomous_routes dict.
+            bottom_left_colour: The colour for the bottom left button.
+            bottom_right_name: The name to write on the bottom right button.
+            bottom_right_id: The identifier for the bottom right button in
+                autonomous_routes dict.
+            bottom_right_colour: The colour for the bottom right button.
+            auton_route_key: The key to use when storing the choice in the
+                autonomous_routes dict.
+        """
+        # Call super init
+        super().__init__()
+
+        # Top left button
+        self.top_left_name = top_left_name
+        self.top_left_id = top_left_id
+        self.top_left_colour = top_left_colour
+
+        # Top right button
+        self.top_right_name = top_right_name
+        self.top_right_id = top_right_id
+        self.top_right_colour = top_right_colour
+
+        # Bottom left button
+        self.bottom_left_name = bottom_left_name
+        self.bottom_left_id = bottom_left_id
+        self.bottom_left_colour = bottom_left_colour
+
+        # Bottom right button
+        self.bottom_right_name = bottom_right_name
+        self.bottom_right_id = bottom_right_id
+        self.bottom_right_colour = bottom_right_colour
+
+        self.auton_route_key = auton_route_key
+        self.button_selected = None
 
 
 # endregion
@@ -837,7 +936,13 @@ def select_autonomous_route() -> None:
     controller.screen.print("Select auton")
 
     menu = TwoOptionTouchscreenSelection(
-        "Score left", Color.RED, "Score right", Color.RED, "scoring_direction"
+        "Score left",
+        "left",
+        Color.RED,
+        "Score right",
+        "right",
+        Color.RED,
+        "scoring_direction",
     )
     menu.start_event_listeners()
     menu.draw_menu(True)
