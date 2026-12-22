@@ -49,7 +49,7 @@ on_button_presses = {
 on_screen_press = {"screen": do_nothing_callback}
 """What function should be run on screen presses."""
 
-autonomous_route = {}
+autonomous_route = {"scoring_direction": None}
 # endregion
 
 
@@ -464,8 +464,11 @@ def get_height_from_angle(
 class TouchscreenSelection:
     """A class for some basic functions for a touchscreen selection menu,
     intended to be inherited by other classes, not instantiated."""
+    def __init__(self) -> None:
+        """Creates an empty choice confirmed instance variable."""
+        self.choice_confirmed = False
 
-    def draw_menu(self, clear_screen: bool):
+    def draw_menu(self, clear_screen: bool) -> None:
         """Clear screen and draw the confirm selection button for the menu.
 
         Args:
@@ -498,11 +501,11 @@ class TouchscreenSelection:
 
         # Check if confirm button pressed
         if 10 <= click_x <= 470 and 190 <= click_y <= 230:
-            # todo: make this actually confirm a selection
             controller.screen.clear_screen()
             controller.screen.set_cursor(1, 1)
             controller.screen.print("Selected")
             brain.screen.clear_screen()
+            self.choice_confirmed = True
             disable_event_listeners()
 
 
@@ -530,6 +533,9 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
             auton_route_key: The key to use when storing the choice in the
                 autonomous_routes dictionary.
         """
+        # Call super init
+        super().__init__()
+
         self.left_button_name = left_button_name
         self.left_button_colour = left_button_colour
         self.right_button_name = right_button_name
@@ -616,6 +622,11 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
         """Connects the screen clicked method to the event listener for screen
         presses."""
         on_screen_press["screen"] = self.screen_clicked
+
+    def wait_for_selection(self):
+        """Waits until the confirm button has been pressed."""
+        while not self.choice_confirmed:
+            wait(100)
 
 
 # endregion
@@ -826,15 +837,21 @@ def select_autonomous_route() -> None:
     controller.screen.print("Select auton")
 
     menu = TwoOptionTouchscreenSelection(
-        "Left", Color.RED, "Right", Color.RED, "temp_test"
+        "Score left", Color.RED, "Score right", Color.RED, "scoring_direction"
     )
     menu.start_event_listeners()
     menu.draw_menu(True)
+    menu.wait_for_selection()
 
 
 def autonomous() -> None:
     """Control all functionality required for the autonomous period."""
-    # todo: make this read the autonomous_route dict and pick the right autonomous function to run
+    if autonomous_route["scoring_direction"] == "left":
+        auton_left()
+    elif autonomous_route["scoring_direction"] == "right":
+        auton_right()
+    else:
+        do_nothing_callback()
 
 
 # endregion
@@ -1140,6 +1157,7 @@ def select_auto_test_mode() -> None:
         select_low_level_function_test()
     elif controller.buttonX.pressing() and not button_x_previously_pressed:
         select_autonomous_route()
+        wait(5, SECONDS)
         autonomous()
     else:
         # Runs if B pressed, goes back
