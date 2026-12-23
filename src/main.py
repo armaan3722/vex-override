@@ -821,6 +821,223 @@ class FourOptionTouchscreenSelection(TouchscreenSelection):
         on_screen_press["screen"] = self.screen_clicked
 
 
+class SixOptionTouchscreenSelection(TouchscreenSelection):
+    def __init__(
+        self,
+        top_left_name: str,
+        top_left_id: str,
+        top_left_colour: Color.DefinedColor,
+        top_right_name: str,
+        top_right_id: str,
+        top_right_colour: Color.DefinedColor,
+        middle_left_name: str,
+        middle_left_id: str,
+        middle_left_colour: Color.DefinedColor,
+        middle_right_name: str,
+        middle_right_id: str,
+        middle_right_colour: Color.DefinedColor,
+        bottom_left_name: str,
+        bottom_left_id: str,
+        bottom_left_colour: Color.DefinedColor,
+        bottom_right_name: str,
+        bottom_right_id: str,
+        bottom_right_colour: Color.DefinedColor,
+        auton_route_key: str,
+    ) -> None:
+        """A class for creating a touchscreen selection menu with 6 options.
+
+        This class creates a six option touchscreen selection menu, inheriting
+        the basic TouchscreenSelection class.  It allows the user to pick
+        between six options arranged in 2 columns of 3, shows which is selected,
+        and puts the id of whatever is chosen into the autonomous_routes
+        dictionary.
+
+        Args:
+            top_left_name: The name to write on the top left button.
+            top_left_id: The identifier for the top left button in
+                autonomous_routes dict.
+            top_left_colour: The colour for the top left button.
+            top_right_name: The name to write on the top right button.
+            top_right_id: The identifier for the top right button in
+                autonomous_routes dict.
+            top_right_colour: The colour for the top right button.
+            middle_left_name: The name to write on the middle left button.
+            middle_left_id: The identifier for the middle left button in
+                autonomous_routes dict.
+            middle_left_colour: The colour for the middle left button.
+            middle_right_name: The name to write on the middle right button.
+            middle_right_id: The identifier for the middle right button in
+                autonomous_routes dict.
+            middle_right_colour: The colour for the middle right button.
+            bottom_left_name: The name to write on the bottom left button.
+            bottom_left_id: The identifier for the bottom left button in
+                autonomous_routes dict.
+            bottom_left_colour: The colour for the bottom left button.
+            bottom_right_name: The name to write on the bottom right button.
+            bottom_right_id: The identifier for the bottom right button in
+                autonomous_routes dict.
+            bottom_right_colour: The colour for the bottom right button.
+            auton_route_key: The key to use when storing the choice in the
+                autonomous_routes dict.
+        """
+        # Call super init
+        super().__init__()
+
+        # Top row
+        self.top_left_name = top_left_name
+        self.top_left_id = top_left_id
+        self.top_left_colour = top_left_colour
+
+        self.top_right_name = top_right_name
+        self.top_right_id = top_right_id
+        self.top_right_colour = top_right_colour
+
+        # Middle row
+        self.middle_left_name = middle_left_name
+        self.middle_left_id = middle_left_id
+        self.middle_left_colour = middle_left_colour
+
+        self.middle_right_name = middle_right_name
+        self.middle_right_id = middle_right_id
+        self.middle_right_colour = middle_right_colour
+
+        # Bottom row
+        self.bottom_left_name = bottom_left_name
+        self.bottom_left_id = bottom_left_id
+        self.bottom_left_colour = bottom_left_colour
+
+        self.bottom_right_name = bottom_right_name
+        self.bottom_right_id = bottom_right_id
+        self.bottom_right_colour = bottom_right_colour
+
+        self.auton_route_key = auton_route_key
+        self.button_selected = None
+
+    def draw_menu(self, clear_screen: bool) -> None:
+        """Draw the menu on the touchscreen.
+
+        Draws 6 buttons in 2 columns of 3 within a 480x180 pixel area with
+        a 10 pixel margin around each button.
+
+        Args:
+            clear_screen: Should the screen be cleared or not before drawing.
+        """
+        # Handle clearing the screen
+        if clear_screen:
+            brain.screen.clear_screen()
+
+        # Draw the buttons
+        self._draw_button(
+            10,
+            10,
+            220,
+            40,
+            self.top_left_colour,
+            self.top_left_name,
+            self.button_selected == self.top_left_id,
+        )
+        self._draw_button(
+            250,
+            10,
+            220,
+            40,
+            self.top_right_colour,
+            self.top_right_name,
+            self.button_selected == self.top_right_id,
+        )
+        self._draw_button(
+            10,
+            70,
+            220,
+            40,
+            self.middle_left_colour,
+            self.middle_left_name,
+            self.button_selected == self.middle_left_id,
+        )
+        self._draw_button(
+            250,
+            70,
+            220,
+            40,
+            self.middle_right_colour,
+            self.middle_right_name,
+            self.button_selected == self.middle_right_id,
+        )
+        self._draw_button(
+            10,
+            130,
+            220,
+            40,
+            self.bottom_left_colour,
+            self.bottom_left_name,
+            self.button_selected == self.bottom_left_id,
+        )
+        self._draw_button(
+            250,
+            130,
+            220,
+            40,
+            self.bottom_right_colour,
+            self.bottom_right_name,
+            self.button_selected == self.bottom_right_id,
+        )
+
+        # Do all drawing for parent class
+        super().draw_menu(False)
+
+    def screen_clicked(self) -> None:
+        """The function to run when the screen is clicked.
+
+        First, calls the super screen clicked method to check if the confirm
+        selection button was pressed.  After that, checks if any of the buttons
+        have been pressed.  If so, then the result is recorded into
+        autonomous_routes dict, and the menu is redrawn to reflect that.
+        """
+        # Check if the confirm selection button was pressed
+        super().screen_clicked()
+
+        # Get the x and y of the click
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
+
+        # Check the coordinates for a button press
+        if 10 <= click_x <= 230 and 10 <= click_y <= 50:
+            # Top left button pressed
+            self.button_selected = self.top_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_left_id
+        elif 250 <= click_x <= 470 and 10 <= click_y <= 50:
+            # Top right button pressed
+            self.button_selected = self.top_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_right_id
+        elif 10 <= click_x <= 230 and 70 <= click_y <= 120:
+            # Middle left button pressed
+            self.button_selected = self.middle_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.middle_left_id
+        elif 250 <= click_x <= 470 and 70 <= click_y <= 110:
+            # Middle right button pressed
+            self.button_selected = self.middle_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.middle_right_id
+        elif 10 <= click_x <= 230 and 130 <= click_y <= 170:
+            # Bottom left button pressed
+            self.button_selected = self.bottom_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_left_id
+        elif 250 <= click_x <= 470 and 130 <= click_y <= 170:
+            # Bottom right button pressed
+            self.button_selected = self.bottom_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_right_id
+
+    def start_event_listeners(self) -> None:
+        """Connects the screen clicked method to the event listener for screen
+        presses."""
+        on_screen_press["screen"] = self.screen_clicked
+
+
 # endregion
 
 
