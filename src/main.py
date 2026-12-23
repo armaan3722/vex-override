@@ -1,13 +1,12 @@
+# region Imports
 import math
 
 if __name__ == "__main__":
     from vex import *
-
-#########################
-### UTILITY FUNCTIONS ###
-#########################
+# endregion
 
 
+# region Utility functions
 def do_nothing_callback() -> None:
     """A callback that does nothing."""
 
@@ -36,10 +35,9 @@ def degrees_to_radians(angle: float) -> float:
     return angle * (math.pi / 180)
 
 
-###################################
-### EVENT LISTENER DICTIONARIES ###
-###################################
+# endregion
 
+# region Event listener and autonomous data
 on_button_presses = {
     "button_a": do_nothing_callback,
     "button_b": do_nothing_callback,
@@ -51,13 +49,73 @@ on_button_presses = {
 on_screen_press = {"screen": do_nothing_callback}
 """What function should be run on screen presses."""
 
-autonomous_route = {}
+autonomous_route = {"scoring_direction": None}
+# endregion
 
 
-#################
-### CONSTANTS ###
-#################
+# region Manage event listeners
+def run_button_functions(button_pressed: str) -> None:
+    """Runs the correct functions based on on_button_presses dictionary.
 
+    Args:
+        button_pressed: The button pressed.  This value should be a, b, up, or
+            down.
+
+    Raises:
+        ValueError: If button_pressed is not a, b, up, or down.
+    """
+    # Create temporary dictionary
+    temp_dictionary = on_button_presses.copy()
+
+    if button_pressed == "a":
+        disable_event_listeners()
+        temp_dictionary["button_a"]()
+    elif button_pressed == "b":
+        disable_event_listeners()
+        temp_dictionary["button_b"]()
+    elif button_pressed == "up":
+        temp_dictionary["button_up"]()
+    elif button_pressed == "down":
+        temp_dictionary["button_down"]()
+    else:
+        raise ValueError("Invalid button pressed.")
+
+
+def run_screen_functions() -> None:
+    """A callback to pass into the brain screen pressed callback that just runs
+    whatever is in the dictionary."""
+    on_screen_press["screen"]()
+
+
+def create_event_listeners() -> None:
+    """Creates event listeners for buttons.
+
+    Connects buttons A, B, Up, and Down to event listeners using the
+    run_button_functions function.
+    """
+    controller.buttonA.pressed(run_button_functions, ("a",))
+    controller.buttonB.pressed(run_button_functions, ("b",))
+    controller.buttonUp.pressed(run_button_functions, ("up",))
+    controller.buttonDown.pressed(run_button_functions, ("down",))
+    brain.screen.pressed(run_screen_functions)
+
+
+def disable_event_listeners() -> None:
+    """Disables button event listeners.
+
+    Disables event listeners for buttonA, buttonB, buttonUp, and buttonDown.
+    """
+    on_button_presses["button_a"] = do_nothing_callback
+    on_button_presses["button_b"] = do_nothing_callback
+    on_button_presses["button_up"] = do_nothing_callback
+    on_button_presses["button_down"] = do_nothing_callback
+    on_screen_press["screen"] = do_nothing_callback
+
+
+# endregion
+
+
+# region Constants
 # Robot property constants
 DRIVE_WHEELS_DIAMETER: float = in_to_cm(2.75)
 """Diameter in CM."""
@@ -100,7 +158,6 @@ ARM_MAX_HEIGHT: float = 95
 ARM_SPEED: float = 50
 """The speed to move the arm at during driver control."""
 
-
 # X input curve constants
 DRIVE_MIN_DEADZONE = 5
 DRIVE_NEUTRAL_DEADZONE = 5
@@ -116,12 +173,10 @@ STEER_MAX_DEADZONE = 1
 STEER_POSITIVE_BASE = 80
 STEER_NEGATIVE_BASE = 80
 STEER_SPEED_MULTIPLIER = 0.45
-
-######################
-### MATH FUNCTIONS ###
-######################
+# endregion
 
 
+# region Math functions
 def check_in_range(
     input_value: float,
     min_value: float | None = None,
@@ -352,7 +407,11 @@ def calculate_rotation_sensor_offset(
 
 
 def get_height_from_angle(
-    lower_bars_angle: float, upper_bars_angle: float, arm_length: float, pivot_height: float, center_link_height: float
+    lower_bars_angle: float,
+    upper_bars_angle: float,
+    arm_length: float,
+    pivot_height: float,
+    center_link_height: float,
 ) -> float:
     """Get the height of the end of a rotating arm from its angle.  Only works
     for double reverse 4 bar arms.
@@ -397,207 +456,592 @@ def get_height_from_angle(
     return height
 
 
-############################
-### AUTONOMOUS FUNCTIONS ###
-############################
+# endregion
 
 
-# todo: is there any way I can use this for auto route selection?
-class TwoOptionTouchscreen:
-    def __init__(
+# region Autonomous
+# region Touchscreen selection menus
+class TouchscreenSelection:
+    """A class for some basic functions for a touchscreen selection menu,
+    intended to be inherited by other classes, not instantiated."""
+
+    def __init__(self) -> None:
+        """Creates an empty choice confirmed instance variable."""
+        self.choice_confirmed = False
+
+    def draw_menu(self, clear_screen: bool) -> None:
+        """Clear screen and draw the confirm selection button for the menu.
+
+        Args:
+            clear_screen: Should the screen be cleared or not.
+        """
+        # Clear the screen
+        if clear_screen:
+            brain.screen.clear_screen()
+
+        # Draw the button
+        self._draw_button(10, 190, 460, 40, Color.GREEN, "Confirm selection", False)
+
+    def _draw_button(
         self,
-        name: str,
-        left_button_name: str,
-        left_button_colour,
-        left_button_function,
-        right_button_name: str,
-        right_button_colour,
-        right_button_function,
-    ):
-        self.name = name
-        self.left_button_name = left_button_name
-        self.left_button_colour = left_button_colour
-        self.left_button_function = left_button_function
-        self.right_button_name = right_button_name
-        self.right_button_colour = right_button_colour
-        self.right_button_function = right_button_function
+        x: int,
+        y: int,
+        width: int,
+        height: int,
+        color: Color.DefinedColor,
+        text: str,
+        currently_selected: bool,
+    ) -> None:
+        """Draws a single button on the brain screen.
 
-        self.completed_selection = False
+        Args:
+            x: The x coordinate of the top left corner of the button.
+            y: The y coordinate of the top left corner of the button.
+            width: The width of the button.
+            height: The height of the button.
+            color: The color of the button.
+            text: The text to write on the button.
+            currently_selected: Whether the button has been selected.
+        """
+        # Pick right colour if currently selected
+        if currently_selected:
+            brain.screen.set_pen_color(color)
+            brain.screen.set_fill_color(Color.TRANSPARENT)
+        else:
+            brain.screen.set_pen_color(Color.BLACK)
+            brain.screen.set_fill_color(color)
 
-    def start_event_listeners(self):
-        on_screen_press["screen"] = self.screen_clicked
+        # Draw the actual button
+        brain.screen.draw_rectangle(x, y, width, height)
+
+        # Write the text
+        center_x = x + (width / 2)
+        center_y = y + (height / 2) - 5
+        brain.screen.print_at(
+            text,
+            x=center_x - (brain.screen.get_string_width(text) / 2),
+            y=center_y + (brain.screen.get_string_height(text) / 2),
+            opaque=False,
+        )
+
+    def wait_for_selection(self):
+        """Waits until the confirm button has been pressed."""
+        while not self.choice_confirmed:
+            wait(100)
 
     def screen_clicked(self):
-        # Get position of click
-        press_x = brain.screen.x_position()
-        press_y = brain.screen.y_position()
+        """Run code for whenever the screen is pressed."""
+        # Get x and y
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
 
-        # Check if within left button
-        if 10 < press_x < 230 and 50 < press_y < 230:
-            self.completed_selection = True
+        # Check if the confirm button has been pressed
+        if 10 <= click_x <= 470 and 190 <= click_y <= 230:
+            controller.screen.clear_screen()
+            controller.screen.set_cursor(1, 1)
+            controller.screen.print("Selected")
+            brain.screen.clear_screen()
+            self.choice_confirmed = True
             disable_event_listeners()
-            self.left_button_function()
-            return
 
-        # Check if within right button
-        if 250 < press_x < 470 and 50 < press_y < 230:
-            self.completed_selection = True
-            disable_event_listeners()
-            self.right_button_function()
-            return
 
-    def draw_menu(self):
+class TwoOptionTouchscreenSelection(TouchscreenSelection):
+    def __init__(
+        self,
+        left_button_name: str,
+        left_button_id: str,
+        left_button_colour: Color.DefinedColor,
+        right_button_name: str,
+        right_button_id: str,
+        right_button_colour: Color.DefinedColor,
+        auton_route_key: str,
+    ) -> None:
+        """A class for creating a touchscreen selection menu with 2 options.
+
+        This class creates a two option touchscreen selection menu, inheriting
+        the basic TouchscreenSelection class.  It allows the user to pick
+        between 2 options, shows which is selected, and puts the id of
+        whatever is chosen into the autonomous_routes dictionary.
+
+        Args:
+            left_button_name: The name to write on the left button.
+            left_button_id: The identifier for the left button in
+                autonomous_routes dict.
+            left_button_colour: The colour for the left button.
+            right_button_name: The name to write on the right button.
+            right_button_id: The identifier for the right button in
+                autonomous_routes dict.
+            right_button_colour: The colour for the right button.
+            auton_route_key: The key to use when storing the choice in the
+                autonomous_routes dictionary.
+        """
+        # Call super init
+        super().__init__()
+
+        self.left_button_name = left_button_name
+        self.left_button_id = left_button_id
+        self.left_button_colour = left_button_colour
+
+        self.right_button_name = right_button_name
+        self.right_button_id = right_button_id
+        self.right_button_colour = right_button_colour
+
+        self.auton_route_key = auton_route_key
+        self.button_selected = None
+
+    def draw_menu(self, clear_screen: bool) -> None:
+        """Draw the menu on the touchscreen.
+
+        Args:
+            clear_screen: Should the screen be cleared or not before drawing.
+        """
         # Clear the screen
-        brain.screen.clear_screen()
-        brain.screen.set_pen_color(Color.BLACK)
+        if clear_screen:
+            brain.screen.clear_screen()
 
-        # Print the name of the menu
-        brain.screen.set_cursor(1, 1)
-        brain.screen.print(self.name)
+        # Draw the buttons
+        self._draw_button(
+            10,
+            10,
+            220,
+            160,
+            self.left_button_colour,
+            self.left_button_name,
+            self.button_selected == self.left_button_id,
+        )
+        self._draw_button(
+            250,
+            10,
+            220,
+            160,
+            self.right_button_colour,
+            self.right_button_name,
+            self.button_selected == self.right_button_id,
+        )
 
-        # Write button labels
-        brain.screen.set_cursor(2, 1)
-        brain.screen.print(self.left_button_name)
-        brain.screen.set_cursor(2, 25)
-        brain.screen.print(self.right_button_name)
+        # Do all drawing for parent class
+        super().draw_menu(False)
 
-        # Draw buttons
-        brain.screen.set_pen_color(Color.TRANSPARENT)
-        brain.screen.draw_rectangle(10, 50, 220, 180, self.left_button_colour)
-        brain.screen.draw_rectangle(250, 50, 220, 180, self.right_button_colour)
+    def screen_clicked(self) -> None:
+        """The function to run when the screen is clicked.
 
-    def decision_completed(self):
-        return self.completed_selection
+        First, calls the super screen clicked method to check if the confirm
+        selection button was pressed.  After that, checks if either the left or
+        the right buttons have been pressed.  If so, then the result is
+        recorded into autonomous_routes dict, and the menu is redrawn to
+        reflect that.
+        """
+        # Check parent class screen click
+        super().screen_clicked()
 
+        # Get x and y of click
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
 
-# todo: currently useless
-def autonomous() -> None:
-    """Control all functionality required for the autonomous period."""
-    autonomous_route["route"]()
+        # Check the coordinates for a button press
+        if 10 <= click_x <= 230 and 10 <= click_y <= 170:
+            # Left button pressed
+            self.button_selected = self.left_button_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.left_button_id
+            return
+        elif 250 <= click_x <= 470 and 10 <= click_y <= 170:
+            # Right button pressed
+            self.button_selected = self.right_button_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.right_button_id
+            return
 
-
-# todo: remove this old auto code
-def score_right_autonomous() -> None:
-    """Autonomous program for when red goals are on right of robot."""
-    drive_cm(15, 25)
-    turn_angle(180, 25)
-    set_arm_height(in_to_cm(18.5), 25)
-    drive_cm(22, 50)
-    wait(200)
-    drive_cm(18, -40)
-    wait(100)
-    turn_angle(-109, 25)
-    drive_cm(in_to_cm(14.8), 25)
-    wait(100)
-    set_arm_height(26, 25)
-    wait(100)
-    claw_motor.spin(FORWARD, 100, PERCENT)
-    wait(75)
-    claw_motor.spin(REVERSE, 100, PERCENT)
-    wait(250)
-    open_claw()
-    wait(250)
-    drive_cm(15, -25)
-
-
-def score_right_double_autonomous() -> None:
-    drive_cm(15, 25)
-    turn_angle(180, 25)
-    set_arm_height(in_to_cm(18.8), 25)
-    drive_cm(22, 50)
-    wait(200)
-    drive_cm(19, -50)
-    wait(100)
-    drive_cm(18, 50)
-    wait(200)
-    drive_cm(18, -40)
-    wait(100)
-    turn_angle(-109, 25)
-    drive_cm(in_to_cm(14.8), 25)
-    wait(100)
-    set_arm_height(26, 25)
-    wait(100)
-    claw_motor.spin(FORWARD, 100, PERCENT)
-    wait(75)
-    claw_motor.spin(REVERSE, 100, PERCENT)
-    wait(250)
-    open_claw()
-    wait(250)
-    drive_cm(15, -25)
+    def start_event_listeners(self) -> None:
+        """Connects the screen clicked method to the event listener for screen
+        presses."""
+        on_screen_press["screen"] = self.screen_clicked
 
 
-def score_left_autonomous() -> None:
-    drive_cm(15, 25)
-    turn_angle(-180, 25)
-    set_arm_height(in_to_cm(18.8), 25)
-    drive_cm(23, 50)
-    wait(200)
-    drive_cm(19, -50)
-    wait(100)
-    turn_angle(109, 25)
-    drive_cm(in_to_cm(14.8), 25)
-    wait(100)
-    set_arm_height(26, 25)
-    wait(100)
-    claw_motor.spin(FORWARD, 100, PERCENT)
-    wait(75)
-    claw_motor.spin(REVERSE, 100, PERCENT)
-    wait(250)
-    open_claw()
-    wait(250)
-    drive_cm(15, -25)
+class FourOptionTouchscreenSelection(TouchscreenSelection):
+    def __init__(
+        self,
+        top_left_name: str,
+        top_left_id: str,
+        top_left_colour: Color.DefinedColor,
+        top_right_name: str,
+        top_right_id: str,
+        top_right_colour: Color.DefinedColor,
+        bottom_left_name: str,
+        bottom_left_id: str,
+        bottom_left_colour: Color.DefinedColor,
+        bottom_right_name: str,
+        bottom_right_id: str,
+        bottom_right_colour: Color.DefinedColor,
+        auton_route_key: str,
+    ) -> None:
+        """A class for creating a touchscreen selection menu with 4 options.
+
+        This class creates a four option touchscreen selection menu, inheriting
+        the basic TouchscreenSelection class.  It allows the user to pick
+        between four options, shows which is selected, and puts the id of
+        whatever is chosen into the autonomous_routes dictionary.
+
+        Args:
+            top_left_name: The name to write on the top left button.
+            top_left_id: The identifier for the top left button in
+                autonomous_routes dict.
+            top_left_colour: The colour for the top left button.
+            top_right_name: The name to write on the top right button.
+            top_right_id: The identifier for the top right button in
+                autonomous_routes dict.
+            top_right_colour: The colour for the top right button.
+            bottom_left_name: The name to write on the bottom left button.
+            bottom_left_id: The identifier for the bottom left button in
+                autonomous_routes dict.
+            bottom_left_colour: The colour for the bottom left button.
+            bottom_right_name: The name to write on the bottom right button.
+            bottom_right_id: The identifier for the bottom right button in
+                autonomous_routes dict.
+            bottom_right_colour: The colour for the bottom right button.
+            auton_route_key: The key to use when storing the choice in the
+                autonomous_routes dict.
+        """
+        # Call super init
+        super().__init__()
+
+        # Top left button
+        self.top_left_name = top_left_name
+        self.top_left_id = top_left_id
+        self.top_left_colour = top_left_colour
+
+        # Top right button
+        self.top_right_name = top_right_name
+        self.top_right_id = top_right_id
+        self.top_right_colour = top_right_colour
+
+        # Bottom left button
+        self.bottom_left_name = bottom_left_name
+        self.bottom_left_id = bottom_left_id
+        self.bottom_left_colour = bottom_left_colour
+
+        # Bottom right button
+        self.bottom_right_name = bottom_right_name
+        self.bottom_right_id = bottom_right_id
+        self.bottom_right_colour = bottom_right_colour
+
+        self.auton_route_key = auton_route_key
+        self.button_selected = None
+
+    def draw_menu(self, clear_screen: bool) -> None:
+        """Draw the menu on the touchscreen.
+
+        Args:
+            clear_screen: Should the screen be cleared or not before drawing."""
+        # Handle clearing the screen
+        if clear_screen:
+            brain.screen.clear_screen()
+
+        # Handle drawing buttons
+        self._draw_button(
+            10,
+            10,
+            220,
+            70,
+            self.top_left_colour,
+            self.top_left_name,
+            self.button_selected == self.top_left_id,
+        )
+        self._draw_button(
+            250,
+            10,
+            220,
+            70,
+            self.top_right_colour,
+            self.top_right_name,
+            self.button_selected == self.top_right_id,
+        )
+        self._draw_button(
+            10,
+            100,
+            220,
+            70,
+            self.bottom_left_colour,
+            self.bottom_left_name,
+            self.button_selected == self.bottom_left_id,
+        )
+        self._draw_button(
+            250,
+            100,
+            220,
+            70,
+            self.bottom_right_colour,
+            self.bottom_right_name,
+            self.button_selected == self.bottom_right_id,
+        )
+
+        # Do all drawing for parent class
+        super().draw_menu(False)
+
+    def screen_clicked(self) -> None:
+        """The function to run when the screen is clicked.
+
+        First, calls the super screen clicked method to check if the confirm
+        selection button was pressed.  After that, checks if any of the buttons
+        have been pressed.  If so, then the result is recorded into
+        autonomous_routes dict, and the menu is redrawn to reflect that.
+        """
+        # Check if the confirm selection button was pressed
+        super().screen_clicked()
+
+        # Get the x and y of the click
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
+
+        # Check the coordinates for a button press
+        if 10 <= click_x <= 230 and 10 <= click_y <= 80:
+            # Top left button pressed
+            self.button_selected = self.top_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_left_id
+        elif 250 <= click_x <= 470 and 10 <= click_y <= 80:
+            # Top right button pressed
+            self.button_selected = self.top_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_right_id
+        elif 10 <= click_x <= 230 and 100 <= click_y <= 170:
+            # Bottom left button pressed
+            self.button_selected = self.bottom_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_left_id
+        elif 250 <= click_x <= 470 and 100 <= click_y <= 170:
+            # Bottom right button pressed
+            self.button_selected = self.bottom_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_right_id
+
+    def start_event_listeners(self) -> None:
+        """Connects the screen clicked method to the event listener for screen
+        presses."""
+        on_screen_press["screen"] = self.screen_clicked
 
 
-def score_left_double_autonomous() -> None:
-    drive_cm(15, 25)
-    turn_angle(-180, 25)
-    set_arm_height(in_to_cm(18.5), 25)
-    drive_cm(22, 50)
-    wait(200)
-    drive_cm(18, -40)
-    wait(100)
-    drive_cm(18, 50)
-    wait(200)
-    drive_cm(18, -40)
-    wait(100)
-    turn_angle(109, 25)
-    drive_cm(in_to_cm(14.8), 25)
-    wait(100)
-    set_arm_height(26, 25)
-    wait(100)
-    claw_motor.spin(FORWARD, 100, PERCENT)
-    wait(75)
-    claw_motor.spin(REVERSE, 100, PERCENT)
-    wait(250)
-    open_claw()
-    wait(250)
-    drive_cm(15, -25)
+class SixOptionTouchscreenSelection(TouchscreenSelection):
+    def __init__(
+        self,
+        top_left_name: str,
+        top_left_id: str,
+        top_left_colour: Color.DefinedColor,
+        top_right_name: str,
+        top_right_id: str,
+        top_right_colour: Color.DefinedColor,
+        middle_left_name: str,
+        middle_left_id: str,
+        middle_left_colour: Color.DefinedColor,
+        middle_right_name: str,
+        middle_right_id: str,
+        middle_right_colour: Color.DefinedColor,
+        bottom_left_name: str,
+        bottom_left_id: str,
+        bottom_left_colour: Color.DefinedColor,
+        bottom_right_name: str,
+        bottom_right_id: str,
+        bottom_right_colour: Color.DefinedColor,
+        auton_route_key: str,
+    ) -> None:
+        """A class for creating a touchscreen selection menu with 6 options.
+
+        This class creates a six option touchscreen selection menu, inheriting
+        the basic TouchscreenSelection class.  It allows the user to pick
+        between six options arranged in 2 columns of 3, shows which is selected,
+        and puts the id of whatever is chosen into the autonomous_routes
+        dictionary.
+
+        Args:
+            top_left_name: The name to write on the top left button.
+            top_left_id: The identifier for the top left button in
+                autonomous_routes dict.
+            top_left_colour: The colour for the top left button.
+            top_right_name: The name to write on the top right button.
+            top_right_id: The identifier for the top right button in
+                autonomous_routes dict.
+            top_right_colour: The colour for the top right button.
+            middle_left_name: The name to write on the middle left button.
+            middle_left_id: The identifier for the middle left button in
+                autonomous_routes dict.
+            middle_left_colour: The colour for the middle left button.
+            middle_right_name: The name to write on the middle right button.
+            middle_right_id: The identifier for the middle right button in
+                autonomous_routes dict.
+            middle_right_colour: The colour for the middle right button.
+            bottom_left_name: The name to write on the bottom left button.
+            bottom_left_id: The identifier for the bottom left button in
+                autonomous_routes dict.
+            bottom_left_colour: The colour for the bottom left button.
+            bottom_right_name: The name to write on the bottom right button.
+            bottom_right_id: The identifier for the bottom right button in
+                autonomous_routes dict.
+            bottom_right_colour: The colour for the bottom right button.
+            auton_route_key: The key to use when storing the choice in the
+                autonomous_routes dict.
+        """
+        # Call super init
+        super().__init__()
+
+        # Top row
+        self.top_left_name = top_left_name
+        self.top_left_id = top_left_id
+        self.top_left_colour = top_left_colour
+
+        self.top_right_name = top_right_name
+        self.top_right_id = top_right_id
+        self.top_right_colour = top_right_colour
+
+        # Middle row
+        self.middle_left_name = middle_left_name
+        self.middle_left_id = middle_left_id
+        self.middle_left_colour = middle_left_colour
+
+        self.middle_right_name = middle_right_name
+        self.middle_right_id = middle_right_id
+        self.middle_right_colour = middle_right_colour
+
+        # Bottom row
+        self.bottom_left_name = bottom_left_name
+        self.bottom_left_id = bottom_left_id
+        self.bottom_left_colour = bottom_left_colour
+
+        self.bottom_right_name = bottom_right_name
+        self.bottom_right_id = bottom_right_id
+        self.bottom_right_colour = bottom_right_colour
+
+        self.auton_route_key = auton_route_key
+        self.button_selected = None
+
+    def draw_menu(self, clear_screen: bool) -> None:
+        """Draw the menu on the touchscreen.
+
+        Draws 6 buttons in 2 columns of 3 within a 480x180 pixel area with
+        a 10 pixel margin around each button.
+
+        Args:
+            clear_screen: Should the screen be cleared or not before drawing.
+        """
+        # Handle clearing the screen
+        if clear_screen:
+            brain.screen.clear_screen()
+
+        # Draw the buttons
+        self._draw_button(
+            10,
+            10,
+            220,
+            40,
+            self.top_left_colour,
+            self.top_left_name,
+            self.button_selected == self.top_left_id,
+        )
+        self._draw_button(
+            250,
+            10,
+            220,
+            40,
+            self.top_right_colour,
+            self.top_right_name,
+            self.button_selected == self.top_right_id,
+        )
+        self._draw_button(
+            10,
+            70,
+            220,
+            40,
+            self.middle_left_colour,
+            self.middle_left_name,
+            self.button_selected == self.middle_left_id,
+        )
+        self._draw_button(
+            250,
+            70,
+            220,
+            40,
+            self.middle_right_colour,
+            self.middle_right_name,
+            self.button_selected == self.middle_right_id,
+        )
+        self._draw_button(
+            10,
+            130,
+            220,
+            40,
+            self.bottom_left_colour,
+            self.bottom_left_name,
+            self.button_selected == self.bottom_left_id,
+        )
+        self._draw_button(
+            250,
+            130,
+            220,
+            40,
+            self.bottom_right_colour,
+            self.bottom_right_name,
+            self.button_selected == self.bottom_right_id,
+        )
+
+        # Do all drawing for parent class
+        super().draw_menu(False)
+
+    def screen_clicked(self) -> None:
+        """The function to run when the screen is clicked.
+
+        First, calls the super screen clicked method to check if the confirm
+        selection button was pressed.  After that, checks if any of the buttons
+        have been pressed.  If so, then the result is recorded into
+        autonomous_routes dict, and the menu is redrawn to reflect that.
+        """
+        # Check if the confirm selection button was pressed
+        super().screen_clicked()
+
+        # Get the x and y of the click
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
+
+        # Check the coordinates for a button press
+        if 10 <= click_x <= 230 and 10 <= click_y <= 50:
+            # Top left button pressed
+            self.button_selected = self.top_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_left_id
+        elif 250 <= click_x <= 470 and 10 <= click_y <= 50:
+            # Top right button pressed
+            self.button_selected = self.top_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_right_id
+        elif 10 <= click_x <= 230 and 70 <= click_y <= 120:
+            # Middle left button pressed
+            self.button_selected = self.middle_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.middle_left_id
+        elif 250 <= click_x <= 470 and 70 <= click_y <= 110:
+            # Middle right button pressed
+            self.button_selected = self.middle_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.middle_right_id
+        elif 10 <= click_x <= 230 and 130 <= click_y <= 170:
+            # Bottom left button pressed
+            self.button_selected = self.bottom_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_left_id
+        elif 250 <= click_x <= 470 and 130 <= click_y <= 170:
+            # Bottom right button pressed
+            self.button_selected = self.bottom_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_right_id
+
+    def start_event_listeners(self) -> None:
+        """Connects the screen clicked method to the event listener for screen
+        presses."""
+        on_screen_press["screen"] = self.screen_clicked
 
 
-def score_left_autonomous_old() -> None:
-    """Autonomous program for when red goals are on right of robot."""
-    drive_cm(15, 25)
-    turn_angle(-180, 25)
-    set_arm_height(in_to_cm(18.5), 25)
-    drive_cm(22, 50)
-    wait(200)
-    drive_cm(18, -40)
-    wait(100)
-    turn_angle(116, 25)
-    drive_cm(in_to_cm(15.4), 25)
-    wait(100)
-    set_arm_height(20, 25)
-    wait(100)
-    claw_motor.spin(FORWARD, 100, PERCENT)
-    drive_cm(0.5, 25)
-    wait(75)
-    claw_motor.spin(REVERSE, 100, PERCENT)
-    wait(250)
-    open_claw()
-    wait(250)
-    drive_cm(15, -25)
+# endregion
 
 
+# region Low level autonomous functions
 # todo: add PID to this
 def drive_cm(distance: float, speed: float) -> None:
     """Drive a distance at a set speed.
@@ -674,10 +1118,23 @@ def set_arm_height(height: float, speed: float) -> None:
     while True:
         # Get height
         angle = arm_rotation.angle(DEGREES)
-        angle = calculate_rotation_sensor_offset(angle, ROTATION_SENSOR_MULTIPLIER, ROTATION_SENSOR_OFFSET, ROTATION_SENSOR_MAX_ADD_TURN_ANGLE)
-        current_height = get_height_from_angle(angle, angle+UPPER_ARM_EXTRA_ANGLE_OFFSET, ROTATING_ARM_LENGTH, ARM_PIVOT_HEIGHT, ARM_CENTER_LINK_HEIGHT)
+        angle = calculate_rotation_sensor_offset(
+            angle,
+            ROTATION_SENSOR_MULTIPLIER,
+            ROTATION_SENSOR_OFFSET,
+            ROTATION_SENSOR_MAX_ADD_TURN_ANGLE,
+        )
+        current_height = get_height_from_angle(
+            angle,
+            angle + UPPER_ARM_EXTRA_ANGLE_OFFSET,
+            ROTATING_ARM_LENGTH,
+            ARM_PIVOT_HEIGHT,
+            ARM_CENTER_LINK_HEIGHT,
+        )
 
-        controller.screen.clear_screen();controller.screen.set_cursor(1,1);controller.screen.print(current_height, precision=4)
+        controller.screen.clear_screen()
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(current_height, precision=4)
 
         # Check if close enough
         if abs(current_height - height) <= CLOSE_ENOUGH_TOLERANCE:
@@ -718,7 +1175,29 @@ def run_toggle():
     toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT)
 
 
+# endregion
+
+
+# region Autonomous routes
+def auton_left():
+    """The autonomous route for scoring on the left."""
+    run_toggle()
+    run_toggle()
+    drive_cm(10, 25)
+    set_arm_height(35, 25)
+    turn_angle(-65, 25)
+    drive_cm(55, 25)
+    wait(50)
+    drive_cm(4, -25)
+    turn_angle(5, 25)
+    set_arm_height(25, 25)
+    open_claw()
+    wait(250)
+    drive_cm(30, -50)
+
+
 def auton_right():
+    """The autonomous route for scoring on the right."""
     run_toggle()
     run_toggle()
     drive_cm(10, 25)
@@ -735,6 +1214,7 @@ def auton_right():
 
 
 def skills():
+    """The autonomous route for skills."""
     run_toggle()
     run_toggle()
     drive_cm(10, 25)
@@ -755,27 +1235,53 @@ def skills():
     drive_cm(100, 25)
 
 
-def auton_left():
-    run_toggle()
-    run_toggle()
-    drive_cm(10, 25)
-    set_arm_height(35, 25)
-    turn_angle(-65, 25)
-    drive_cm(55, 25)
-    wait(50)
-    drive_cm(4, -25)
-    turn_angle(5, 25)
-    set_arm_height(25, 25)
-    open_claw()
-    wait(250)
-    drive_cm(30, -50)
+# endregion
 
 
-##############################
-### USER CONTROL FUNCTIONS ###
-##############################
+# region Autonomous route selection and running
+def select_autonomous_route() -> None:
+    """Runs the menus required to select the autonomous route."""
+    controller.screen.clear_screen()
+    controller.screen.set_cursor(1, 1)
+    controller.screen.print("Select auton")
+
+    menu = FourOptionTouchscreenSelection(
+        "Score left",
+        "left",
+        Color.YELLOW,
+        "Score right",
+        "right",
+        Color.YELLOW,
+        "Skills",
+        "skills",
+        Color.GREEN,
+        "None",
+        "none",
+        Color.ORANGE,
+        "route",
+    )
+    menu.start_event_listeners()
+    menu.draw_menu(True)
+    menu.wait_for_selection()
 
 
+def autonomous() -> None:
+    """Control all functionality required for the autonomous period."""
+    if autonomous_route["route"] == "left":
+        auton_left()
+    elif autonomous_route["route"] == "right":
+        auton_right()
+    elif autonomous_route["route"] == "skills":
+        skills()
+    else:
+        do_nothing_callback()
+
+
+# endregion
+# endregion
+
+
+# region User control
 def control_drivetrain() -> None:
     """Handle user control for the drivetrain."""
     # Get actual inputs using input curve
@@ -871,67 +1377,13 @@ def user_control() -> None:
         wait(20 - timer.time())
 
 
-####################
-### TESTING MODE ###
-####################
+# endregion
 
 
-def run_button_functions(button_pressed: str) -> None:
-    """Runs the correct functions based on on_button_presses dictionary.
-
-    Args:
-        button_pressed: The button pressed.  This value should be a, b, up, or
-            down.
-
-    Raises:
-        ValueError: If button_pressed is not a, b, up, or down.
-    """
-    # Create temporary dictionary
-    temp_dictionary = on_button_presses.copy()
-
-    if button_pressed == "a":
-        disable_event_listeners()
-        temp_dictionary["button_a"]()
-    elif button_pressed == "b":
-        disable_event_listeners()
-        temp_dictionary["button_b"]()
-    elif button_pressed == "up":
-        temp_dictionary["button_up"]()
-    elif button_pressed == "down":
-        temp_dictionary["button_down"]()
-    else:
-        raise ValueError("Invalid button pressed.")
+# region Testing mode
 
 
-def run_screen_functions() -> None:
-    disable_event_listeners()
-    on_screen_press["screen"]()
-
-
-def create_event_listeners() -> None:
-    """Creates event listeners for buttons.
-
-    Connects buttons A, B, Up, and Down to event listeners using the
-    run_button_functions function.
-    """
-    controller.buttonA.pressed(run_button_functions, ("a",))
-    controller.buttonB.pressed(run_button_functions, ("b",))
-    controller.buttonUp.pressed(run_button_functions, ("up",))
-    controller.buttonDown.pressed(run_button_functions, ("down",))
-    brain.screen.pressed(run_screen_functions)
-
-
-def disable_event_listeners() -> None:
-    """Disables button event listeners.
-
-    Disables event listeners for buttonA, buttonB, buttonUp, and buttonDown.
-    """
-    on_button_presses["button_a"] = do_nothing_callback
-    on_button_presses["button_b"] = do_nothing_callback
-    on_button_presses["button_up"] = do_nothing_callback
-    on_button_presses["button_down"] = do_nothing_callback
-
-
+# region Test mode menu classes
 class SelectionHandler:
     """Handles creating a numerical selection menu."""
 
@@ -1033,6 +1485,10 @@ class SelectionHandler:
         controller.screen.print(self.current_value)
 
 
+# endregion
+
+
+# region Test mode start UI
 def start_testing_mode() -> None:
     """Starts the mode for testing robot functionality, and routes between user
     control or autonomous testing."""
@@ -1123,10 +1579,8 @@ def select_auto_test_mode() -> None:
     if controller.buttonA.pressing() and not button_a_previously_pressed:
         select_low_level_function_test()
     elif controller.buttonX.pressing() and not button_x_previously_pressed:
-        select_autonomous_route_a_team(True)
-        select_autonomous_route_b_exists(True)
-        select_scoring_direction(True)
         select_autonomous_route()
+        wait(5, SECONDS)
         autonomous()
     else:
         # Runs if B pressed, goes back
@@ -1209,6 +1663,10 @@ def select_low_level_function_test() -> None:
         select_auto_test_mode()
 
 
+# endregion
+
+
+# region Test drive cm
 def test_drive_cm_a_distance_menu() -> None:
     """Get the distance for test_drive_cm"""
     # Start menu
@@ -1275,6 +1733,10 @@ def test_drive_cm() -> None:
         wait(20)
 
 
+# endregion
+
+
+# region Test turn angle
 def test_turn_angle_a_angle() -> None:
     """Get the angle for test_turn_angle."""
     # Start menu
@@ -1340,6 +1802,10 @@ def test_turn_angle() -> None:
         wait(20)
 
 
+# endregion
+
+
+# region Test set arm height
 def test_set_arm_height_a_height() -> None:
     """Get the height to move the arm to."""
     menu = SelectionHandler(
@@ -1403,109 +1869,10 @@ def test_set_arm_height() -> None:
         wait(20)
 
 
-def select_autonomous_route_a_team(wait_for_selection: bool) -> None:
-    menu = TwoOptionTouchscreen(
-        "Team",
-        "Red",
-        Color.RED,
-        set_team_red,
-        "Blue",
-        Color.BLUE,
-        set_team_blue,
-    )
-    menu.start_event_listeners()
-    menu.draw_menu()
+# endregion
+# endregion
 
-    if wait_for_selection:
-        while not menu.decision_completed():
-            wait(100)
-
-
-def set_team_red():
-    autonomous_route["team"] = "red"
-
-
-def set_team_blue():
-    autonomous_route["team"] = "blue"
-
-
-def select_autonomous_route_b_exists(wait_for_selection: bool) -> None:
-    menu = TwoOptionTouchscreen(
-        "Do auto", "Yes", Color.GREEN, set_auto_yes, "No", Color.RED, set_auto_no
-    )
-    menu.start_event_listeners()
-    menu.draw_menu()
-
-    if wait_for_selection:
-        while not menu.decision_completed():
-            wait(100)
-
-
-def set_auto_yes():
-    autonomous_route["run"] = True
-
-
-def set_auto_no():
-    autonomous_route["run"] = False
-
-
-def select_scoring_direction(wait_for_selection: bool) -> None:
-    menu = TwoOptionTouchscreen(
-        "Direction",
-        "Left",
-        Color.BLUE,
-        set_score_left,
-        "Right",
-        Color.BLUE,
-        set_score_right,
-    )
-    menu.start_event_listeners()
-    menu.draw_menu()
-
-    if wait_for_selection:
-        while not menu.decision_completed():
-            wait(100)
-
-
-def set_score_left():
-    autonomous_route["direction"] = "left"
-
-
-def set_score_right():
-    autonomous_route["direction"] = "right"
-
-
-def select_autonomous_route():
-    if autonomous_route["run"] == False:
-        autonomous_route["route"] = do_nothing_callback
-        return
-
-    if autonomous_route["team"] == "red":
-        if autonomous_route["direction"] == "left":
-            autonomous_route["route"] = score_left_autonomous
-        else:
-            autonomous_route["route"] = score_right_autonomous
-    elif autonomous_route["team"] == "blue":
-        if autonomous_route["direction"] == "right":
-            autonomous_route["route"] = score_left_double_autonomous
-        else:
-            autonomous_route["route"] = score_right_double_autonomous
-    else:
-        autonomous_route["route"] = do_nothing_callback
-
-
-def set_autonomous_route_left():
-    autonomous_route["route"] = score_left_autonomous
-
-
-def set_autonomous_route_right():
-    autonomous_route["route"] = score_right_autonomous
-
-
-###########################################
-### TESTING STUFF GOES HERE TEMPORARILY ###
-###########################################
-
+# region AI vision testing code
 # todo: actually do something with this stuff
 
 DISTANCE_FROM_CENTER = in_to_cm(5)
@@ -1567,9 +1934,19 @@ def turn_to_tag(tag_id: int) -> None:
     # drive_cm(distance, 25)
 
 
-#####################
-### STARTING CODE ###
-#####################
+# endregion
+
+
+# region Starting program code
+def pre_autonomous() -> None:
+    """The code to run before the autonomous period, but called after the
+    competition object is created."""
+    # Create the event listeners
+    create_event_listeners()
+
+    # Get the autonomous route
+    select_autonomous_route()
+
 
 if __name__ == "__main__":
     # Create objects
@@ -1606,13 +1983,15 @@ if __name__ == "__main__":
         testing = False
 
     if not testing:
-        # select_autonomous_route_a_team(True)
         # select_autonomous_route_b_exists(True)
         # select_scoring_direction(True)
-        # select_autonomous_route()
         competition = Competition(user_control, auton_left)
+        pre_autonomous()
+        # select_autonomous_route_a_team(True)
+        # select_autonomous_route()
     else:
         start_testing_mode()
         # auton_right()
         # auton_left()
         # turn_to_tag(4)
+# endregion
