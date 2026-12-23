@@ -638,14 +638,15 @@ class TwoOptionTouchscreenSelection(TouchscreenSelection):
         click_x = brain.screen.x_position()
         click_y = brain.screen.y_position()
 
-        # Check if within the left button
+        # Check the coordinates for a button press
         if 10 <= click_x <= 230 and 10 <= click_y <= 170:
+            # Left button pressed
             self.button_selected = self.left_button_id
             self.draw_menu(True)
             autonomous_route[self.auton_route_key] = self.left_button_id
             return
-
-        if 250 <= click_x <= 470 and 10 <= click_y <= 170:
+        elif 250 <= click_x <= 470 and 10 <= click_y <= 170:
+            # Right button pressed
             self.button_selected = self.right_button_id
             self.draw_menu(True)
             autonomous_route[self.auton_route_key] = self.right_button_id
@@ -726,6 +727,98 @@ class FourOptionTouchscreenSelection(TouchscreenSelection):
 
         self.auton_route_key = auton_route_key
         self.button_selected = None
+
+    def draw_menu(self, clear_screen: bool) -> None:
+        """Draw the menu on the touchscreen.
+
+        Args:
+            clear_screen: Should the screen be cleared or not before drawing."""
+        # Handle clearing the screen
+        if clear_screen:
+            brain.screen.clear_screen()
+
+        # Handle drawing buttons
+        self._draw_button(
+            10,
+            10,
+            220,
+            70,
+            self.top_left_colour,
+            self.top_left_name,
+            self.button_selected == self.top_left_id,
+        )
+        self._draw_button(
+            250,
+            10,
+            220,
+            70,
+            self.top_right_colour,
+            self.top_right_name,
+            self.button_selected == self.top_right_id,
+        )
+        self._draw_button(
+            10,
+            100,
+            220,
+            70,
+            self.bottom_left_colour,
+            self.bottom_left_name,
+            self.button_selected == self.bottom_left_id,
+        )
+        self._draw_button(
+            250,
+            100,
+            220,
+            70,
+            self.bottom_right_colour,
+            self.bottom_right_name,
+            self.button_selected == self.bottom_right_id,
+        )
+
+        # Do all drawing for parent class
+        super().draw_menu(False)
+
+    def screen_clicked(self) -> None:
+        """The function to run when the screen is clicked.
+
+        First, calls the super screen clicked method to check if the confirm
+        selection button was pressed.  After that, checks if any of the buttons
+        have been pressed.  If so, then the result is recorded into
+        autonomous_routes dict, and the menu is redrawn to reflect that.
+        """
+        # Check if the confirm selection button was pressed
+        super().screen_clicked()
+
+        # Get the x and y of the click
+        click_x = brain.screen.x_position()
+        click_y = brain.screen.y_position()
+
+        # Check the coordinates for a button press
+        if 10 <= click_x <= 230 and 10 <= click_y <= 80:
+            # Top left button pressed
+            self.button_selected = self.top_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_left_id
+        elif 250 <= click_x <= 470 and 10 <= click_y <= 80:
+            # Top right button pressed
+            self.button_selected = self.top_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.top_right_id
+        elif 10 <= click_x <= 230 and 100 <= click_y <= 170:
+            # Bottom left button pressed
+            self.button_selected = self.bottom_left_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_left_id
+        elif 250 <= click_x <= 470 and 100 <= click_y <= 170:
+            # Bottom right button pressed
+            self.button_selected = self.bottom_right_id
+            self.draw_menu(True)
+            autonomous_route[self.auton_route_key] = self.bottom_right_id
+
+    def start_event_listeners(self) -> None:
+        """Connects the screen clicked method to the event listener for screen
+        presses."""
+        on_screen_press["screen"] = self.screen_clicked
 
 
 # endregion
