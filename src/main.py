@@ -1245,14 +1245,20 @@ def select_autonomous_route() -> None:
     controller.screen.set_cursor(1, 1)
     controller.screen.print("Select auton")
 
-    menu = TwoOptionTouchscreenSelection(
+    menu = FourOptionTouchscreenSelection(
         "Score left",
         "left",
-        Color.RED,
+        Color.YELLOW,
         "Score right",
         "right",
-        Color.RED,
-        "scoring_direction",
+        Color.YELLOW,
+        "Skills",
+        "skills",
+        Color.GREEN,
+        "None",
+        "none",
+        Color.ORANGE,
+        "route",
     )
     menu.start_event_listeners()
     menu.draw_menu(True)
@@ -1261,10 +1267,12 @@ def select_autonomous_route() -> None:
 
 def autonomous() -> None:
     """Control all functionality required for the autonomous period."""
-    if autonomous_route["scoring_direction"] == "left":
+    if autonomous_route["route"] == "left":
         auton_left()
-    elif autonomous_route["scoring_direction"] == "right":
+    elif autonomous_route["route"] == "right":
         auton_right()
+    elif autonomous_route["route"] == "skills":
+        skills()
     else:
         do_nothing_callback()
 
