@@ -1178,6 +1178,152 @@ def run_toggle():
 # endregion
 
 
+# region PID
+class PIDController:
+    def __init__(
+        self,
+        kp: float,
+        ki: float,
+        kd: float,
+        start_i: float,
+        setpoint: float,
+        start_time: float,
+        min_value: float,
+        max_value: float,
+        settled_tolerance: float,
+        max_settled_speed: float,
+    ) -> None:
+        """Create a class that manages a PID controller.
+
+        Allows an easy way to initialize and get all math done for PID
+        controllers.
+
+        Args:
+            kp: The constant for the proportional part of PID.
+            ki: The constant for the integral part of PID.
+            kd: The constant for the derivative part of PID.
+            start_i: Only accumulate the integral term when
+                abs(error) < start_i. Set to 0 to always integrate.
+            setpoint: The target value to get to.
+            start_time: The current time in milliseconds from whatever timer
+                is being used.
+            min_value: The minimum output value allowed.
+            max_value: The maximum output value allowed.
+            settled_tolerance: The distance from setpoint to be considered
+                settled.
+            max_settled_speed: The maximum speed to be considered settled.
+        """
+        self.kp = kp
+        self.ki = ki
+        self.kd = kd
+        self.start_i = start_i
+
+        self.setpoint = setpoint
+        self.min_value = min_value
+        self.max_value = max_value
+
+        self.settled_tolerance = settled_tolerance
+        self.max_settled_speed = max_settled_speed
+
+        self.integral = 0.0
+        self.previous_time = start_time
+        self.previous_error = None
+        self.previous_velocity = 0.0
+
+    def _calculate_pid(self, measurement: float, current_time: float) -> float:
+        """Calculates the current PID output and updates state variables for a
+        new measurement point.
+
+        Args:
+            measurement: The new measurement point, in the same units as the
+                setpoint defined in initialization.
+            current_time: The current time in milliseconds.
+
+        Returns:
+            float: The unclamped PID output.
+        """
+        # Calculate important values
+        error = self.setpoint - measurement
+        delta_error = (
+            error - self.previous_error if self.previous_error is not None else 0
+        )
+        delta_time = current_time - self.previous_time
+
+        # Handle integral
+        if self.start_i == 0 or abs(error) < self.start_i:
+            self.integral += error * delta_time
+
+        # Handle derivative
+        if delta_time == 0:
+            derivative = 0
+        else:
+            derivative = delta_error / delta_time
+
+        # Calculate final output
+        output = self.kp * error + self.ki * self.integral + self.kd * derivative
+
+        # Update new values
+        self.previous_time = current_time
+        self.previous_error = error
+
+        # Return the output
+        return output
+
+    def add_measurement(
+        self, measurement: float, current_time: float, current_velocity: float
+    ) -> float:
+        """Add a measurement to the PID controller, and get the output.
+
+        Args:
+            measurement: The measurement to add.
+            current_time: The time of that measurement in milliseconds.
+
+        Returns:
+            float: The calculated PID output, within the range given during
+                initialization.
+        """
+        # Get the error
+        output = self._calculate_pid(measurement, current_time)
+
+        # Store velocity for settled detection
+        self.previous_velocity = current_velocity
+
+        # Handle min and max
+        if output < self.min_value:
+            output = self.min_value
+        elif output > self.max_value:
+            output = self.max_value
+
+        # Return the output
+        return output
+
+    def is_settled(self) -> bool:
+        """Check if the controller is settled near the setpoint.
+
+        Returns True when both the error and velocity are within their
+        respective thresholds.
+
+        Returns:
+            True if abs(previous_error) < settled_tolerance AND
+                abs(previous_velocity) < max_settled_speed.
+        """
+        if self.previous_error is None:
+            return False
+        return (
+            abs(self.previous_error) <= self.settled_tolerance
+            and abs(self.previous_velocity) <= self.max_settled_speed
+        )
+
+    def reset(self, start_time: float):
+        self.integral = 0
+        self.previous_time = start_time
+        self.previous_error = None
+        self.previous_velocity = 0.0
+
+
+# endregion
+
+
 # region Autonomous routes
 def auton_left():
     """The autonomous route for scoring on the left."""
