@@ -43,6 +43,8 @@ on_button_presses = {
     "button_b": do_nothing_callback,
     "button_up": do_nothing_callback,
     "button_down": do_nothing_callback,
+    "button_right": do_nothing_callback,
+    "button_left": do_nothing_callback
 }
 """What function should be run on button presses."""
 
@@ -77,6 +79,10 @@ def run_button_functions(button_pressed: str) -> None:
         temp_dictionary["button_up"]()
     elif button_pressed == "down":
         temp_dictionary["button_down"]()
+    elif button_pressed == "right":
+        temp_dictionary["button_right"]()
+    elif button_pressed == "left":
+        temp_dictionary["button_left"]()
     else:
         raise ValueError("Invalid button pressed.")
 
@@ -90,13 +96,15 @@ def run_screen_functions() -> None:
 def create_event_listeners() -> None:
     """Creates event listeners for buttons.
 
-    Connects buttons A, B, Up, and Down to event listeners using the
-    run_button_functions function.
+    Connects buttons A, B, Up, Down, Right, and Left to event listeners using
+    the run_button_functions function.
     """
     controller.buttonA.pressed(run_button_functions, ("a",))
     controller.buttonB.pressed(run_button_functions, ("b",))
     controller.buttonUp.pressed(run_button_functions, ("up",))
     controller.buttonDown.pressed(run_button_functions, ("down",))
+    controller.buttonRight.pressed(run_button_functions, ("right",))
+    controller.buttonLeft.pressed(run_button_functions, ("left",))
     brain.screen.pressed(run_screen_functions)
 
 
@@ -1320,6 +1328,133 @@ class PIDController:
         self.previous_error = None
         self.previous_velocity = 0.0
 
+class TunePIDController(PIDController):
+    def __init__(self, name, start_kp, step_kp, start_ki, step_ki, start_kd, step_kd, start_start_i, step_start_i, setpoint, start_time, min_value, max_value, settled_tolerance, max_settled_speed):
+        self.name = name
+        
+        self.start_kp = start_kp
+        self.start_ki = start_ki
+        self.start_kd = start_kd
+        self.start_start_i = start_start_i
+
+        self.step_kp = step_kp
+        self.step_ki = step_ki
+        self.step_kd = step_kd
+        self.step_start_i = step_start_i
+
+        self.row_names = ["kp", "ki", "kd", "start i"]
+        self.row_values = [self.start_kp, self.start_ki, self.start_kd, self.start_start_i]
+        self.row_steps = [self.step_kp, self.step_ki, self.step_kd, self.step_start_i]
+
+        self.row_displayed = 0
+        self.cursor_row = 1
+
+        super().__init__(self.start_kp, self.start_ki, self.start_kd, self.start_start_i, setpoint, start_time, min_value, max_value, settled_tolerance, max_settled_speed)
+
+    def start_ui(self):
+        # Create the rows to display
+        rows = []
+        rows.append(self.name)
+
+        i = 0
+        for i in range(4):
+            rows.append(self.row_names[i] + " " + str(self.row_values[i]))
+        # Handle invalid cursor ids
+        if self.cursor_row < 0:
+            self.cursor_row = 1
+        elif self.cursor_row > len(rows) - 1:
+            self.cursor_row = len(rows) - 1
+
+        # Make cursor set the row id
+        if self.cursor_row < self.row_displayed:
+            self.row_displayed = self.cursor_row
+        elif self.cursor_row > self.row_displayed + 2:
+            self.row_displayed = self.cursor_row - 2
+
+        # Handle cursor not allowed on first row
+        if self.cursor_row == 0:
+            self.cursor_row = 1
+
+        # Handle adding cursor to row
+        if self.row_displayed == self.cursor_row:
+            rows[self.row_displayed] = "*" + rows[self.row_displayed]
+        elif self.row_displayed + 1 == self.cursor_row:
+            rows[self.row_displayed+1] = "*" + rows[self.row_displayed+1]
+        elif self.row_displayed + 2 == self.cursor_row:
+            rows[self.row_displayed+2] = "*" + rows[self.row_displayed+2]
+
+        # Draw based on row
+        controller.screen.clear_screen()
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(rows[self.row_displayed])
+        controller.screen.set_cursor(2, 1)
+        controller.screen.print(rows[self.row_displayed+1])
+        controller.screen.set_cursor(3, 1)
+        controller.screen.print(rows[self.row_displayed+2])
+
+        # Wait for buttons to be pressed
+        on_button_presses["button_down"] = self.increase_row
+        on_button_presses["button_up"] = self.decrease_row
+        on_button_presses["button_right"] = self.increase_value
+        on_button_presses["button_left"] = self.decrease_value
+
+    def increase_row(self):
+        self.cursor_row += 1
+        self.start_ui()
+
+    def decrease_row(self):
+        self.cursor_row -= 1
+        self.start_ui()
+
+    def increase_value(self):
+        # Get row to increase, disclude the title row
+        row_to_increase = round(self.cursor_row - 1, 7)
+
+        # Increase the row
+        self.row_values[row_to_increase] += self.row_steps[row_to_increase]
+
+        # Redraw menu
+        self.start_ui()
+
+    def decrease_value(self):
+        # Get row to decrease, disclude the title row
+        row_to_decrease = round(self.cursor_row - 1, 7)
+
+        # Increase the row
+        self.row_values[row_to_decrease] -= self.row_steps[row_to_decrease]
+
+        # Redraw menu
+        self.start_ui()
+
+    def run_pid_test(self):
+        controller.screen.clear_screen()
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print("Running")
+
+def pid_control_toggle():
+    brain.timer.clear()
+    toggle_motor.reset_position()
+
+    create_event_listeners()
+
+    tuning_pid_controller = TunePIDController("toggle pid", 0, 0.001, 0, 0.001, 0, 0.001, 0, 10, 360, brain.timer.time(), -12, 12, 2, 20)
+    tuning_pid_controller.start_ui()
+
+    # pid_controller = PIDController(kp, ki, kd, 0, 360, brain.timer.time(), -12, 12, 2, 20)
+    
+    # while True:
+    #     output = pid_controller.add_measurement(toggle_motor.position(DEGREES), brain.timer.time(), toggle_motor.velocity(RPM))
+
+    #     toggle_motor.spin(FORWARD, output, VOLT)
+
+    #     if pid_controller.is_settled():
+    #         break
+
+    #     wait(50)
+
+    # toggle_motor.stop()
+        
+
 
 # endregion
 
@@ -2117,8 +2252,8 @@ if __name__ == "__main__":
     )
     """The motor group that changes the height of the arm that the claw is on,
     forward will lift the arm up."""
-    # toggle_motor: Motor = Motor(Ports.PORT9, GearSetting.RATIO_18_1, False)
-    arm_rotation = Rotation(Ports.PORT9)
+    toggle_motor: Motor = Motor(Ports.PORT9, GearSetting.RATIO_18_1, False)
+    # arm_rotation = Rotation(Ports.PORT9)
     ai_vision = AiVision(Ports.PORT11)
 
     # Check mode
@@ -2136,7 +2271,8 @@ if __name__ == "__main__":
         # select_autonomous_route_a_team(True)
         # select_autonomous_route()
     else:
-        start_testing_mode()
+        # start_testing_mode()
+        pid_control_toggle()
         # auton_right()
         # auton_left()
         # turn_to_tag(4)
