@@ -1,4 +1,5 @@
 # region Imports
+from concurrent.interpreters import create
 import math
 
 if __name__ == "__main__":
@@ -44,7 +45,7 @@ on_button_presses = {
     "button_up": do_nothing_callback,
     "button_down": do_nothing_callback,
     "button_right": do_nothing_callback,
-    "button_left": do_nothing_callback
+    "button_left": do_nothing_callback,
 }
 """What function should be run on button presses."""
 
@@ -111,12 +112,15 @@ def create_event_listeners() -> None:
 def disable_event_listeners() -> None:
     """Disables button event listeners.
 
-    Disables event listeners for buttonA, buttonB, buttonUp, and buttonDown.
+    Disables event listeners for buttonA, buttonB, buttonUp, buttonDown,
+    buttonRight, and buttonLeft.
     """
     on_button_presses["button_a"] = do_nothing_callback
     on_button_presses["button_b"] = do_nothing_callback
     on_button_presses["button_up"] = do_nothing_callback
     on_button_presses["button_down"] = do_nothing_callback
+    on_button_presses["button_right"] = do_nothing_callback
+    on_button_presses["button_left"] = do_nothing_callback
     on_screen_press["screen"] = do_nothing_callback
 
 
@@ -1234,6 +1238,7 @@ class PIDController:
         self.max_settled_speed = max_settled_speed
 
         self.integral = 0.0
+        self.start_time = start_time
         self.previous_time = start_time
         self.previous_error = None
         self.previous_velocity = 0.0
@@ -1285,6 +1290,7 @@ class PIDController:
         Args:
             measurement: The measurement to add.
             current_time: The time of that measurement in milliseconds.
+            current_velocity: The current speed of the motor in RPM.
 
         Returns:
             float: The calculated PID output, within the range given during
@@ -1328,10 +1334,30 @@ class PIDController:
         self.previous_error = None
         self.previous_velocity = 0.0
 
+
 class TunePIDController(PIDController):
-    def __init__(self, name, start_kp, step_kp, start_ki, step_ki, start_kd, step_kd, start_start_i, step_start_i, setpoint, start_time, min_value, max_value, settled_tolerance, max_settled_speed):
+    def __init__(
+        self,
+        name,
+        start_kp,
+        step_kp,
+        start_ki,
+        step_ki,
+        start_kd,
+        step_kd,
+        start_start_i,
+        step_start_i,
+        setpoint,
+        start_time,
+        min_value,
+        max_value,
+        settled_tolerance,
+        max_settled_speed,
+        pid_function,
+    ):
         self.name = name
-        
+
+        # todo: these 4 are probably unnecesary
         self.start_kp = start_kp
         self.start_ki = start_ki
         self.start_kd = start_kd
@@ -1342,30 +1368,52 @@ class TunePIDController(PIDController):
         self.step_kd = step_kd
         self.step_start_i = step_start_i
 
+        self.max_overshoot = None
+        self.settle_error = None
+        self.settle_time = None
+
+        self.pid_function = pid_function
+
         self.row_names = ["kp", "ki", "kd", "start i"]
-        self.row_values = [self.start_kp, self.start_ki, self.start_kd, self.start_start_i]
+        self.row_values = [
+            self.start_kp,
+            self.start_ki,
+            self.start_kd,
+            self.start_start_i,
+        ]
         self.row_steps = [self.step_kp, self.step_ki, self.step_kd, self.step_start_i]
 
         self.row_displayed = 0
         self.cursor_row = 1
 
-        super().__init__(self.start_kp, self.start_ki, self.start_kd, self.start_start_i, setpoint, start_time, min_value, max_value, settled_tolerance, max_settled_speed)
+        super().__init__(
+            self.start_kp,
+            self.start_ki,
+            self.start_kd,
+            self.start_start_i,
+            setpoint,
+            start_time,
+            min_value,
+            max_value,
+            settled_tolerance,
+            max_settled_speed,
+        )
 
     def start_ui(self):
         # Create the rows to display
-        rows = []
-        rows.append(self.name)
+        rows = [self.name]
 
         i = 0
         for i in range(4):
             rows.append(self.row_names[i] + " " + str(self.row_values[i]))
+
         # Handle invalid cursor ids
         if self.cursor_row < 0:
             self.cursor_row = 1
         elif self.cursor_row > len(rows) - 1:
             self.cursor_row = len(rows) - 1
 
-        # Make cursor set the row id
+        # Make cursor set the row displayed
         if self.cursor_row < self.row_displayed:
             self.row_displayed = self.cursor_row
         elif self.cursor_row > self.row_displayed + 2:
@@ -1379,20 +1427,21 @@ class TunePIDController(PIDController):
         if self.row_displayed == self.cursor_row:
             rows[self.row_displayed] = "*" + rows[self.row_displayed]
         elif self.row_displayed + 1 == self.cursor_row:
-            rows[self.row_displayed+1] = "*" + rows[self.row_displayed+1]
+            rows[self.row_displayed + 1] = "*" + rows[self.row_displayed + 1]
         elif self.row_displayed + 2 == self.cursor_row:
-            rows[self.row_displayed+2] = "*" + rows[self.row_displayed+2]
+            rows[self.row_displayed + 2] = "*" + rows[self.row_displayed + 2]
 
         # Draw based on row
         controller.screen.clear_screen()
         controller.screen.set_cursor(1, 1)
         controller.screen.print(rows[self.row_displayed])
         controller.screen.set_cursor(2, 1)
-        controller.screen.print(rows[self.row_displayed+1])
+        controller.screen.print(rows[self.row_displayed + 1])
         controller.screen.set_cursor(3, 1)
-        controller.screen.print(rows[self.row_displayed+2])
+        controller.screen.print(rows[self.row_displayed + 2])
 
-        # Wait for buttons to be pressed
+        # Create event listeners for buttons
+        disable_event_listeners()
         on_button_presses["button_down"] = self.increase_row
         on_button_presses["button_up"] = self.decrease_row
         on_button_presses["button_right"] = self.increase_value
@@ -1408,20 +1457,22 @@ class TunePIDController(PIDController):
 
     def increase_value(self):
         # Get row to increase, disclude the title row
-        row_to_increase = round(self.cursor_row - 1, 7)
+        row_to_increase = self.cursor_row - 1
 
         # Increase the row
         self.row_values[row_to_increase] += self.row_steps[row_to_increase]
+        self.row_values[row_to_increase] = round(self.row_values[row_to_increase], 7)
 
         # Redraw menu
         self.start_ui()
 
     def decrease_value(self):
         # Get row to decrease, disclude the title row
-        row_to_decrease = round(self.cursor_row - 1, 7)
+        row_to_decrease = self.cursor_row - 1
 
         # Increase the row
         self.row_values[row_to_decrease] -= self.row_steps[row_to_decrease]
+        self.row_values[row_to_decrease] = round(self.row_values[row_to_decrease], 7)
 
         # Redraw menu
         self.start_ui()
@@ -1431,17 +1482,129 @@ class TunePIDController(PIDController):
         controller.screen.set_cursor(1, 1)
         controller.screen.print("Running")
 
+        # Disable event listeners
+        disable_event_listeners()
+
+        # Create an event listener to end test
+        # on screen press button b do something
+
+        # Call toggle function and pass in controller
+        self.pid_function(self)
+
+    def add_measurement(
+        self, measurement: float, current_time: float, current_velocity: float
+    ):
+        # Handle settle data
+        if not self.is_settled() and self.settle_time is None:
+            self.settle_time = current_time
+            self.settle_error = self.setpoint - measurement
+
+        # Call super add measurement
+        super().add_measurement(measurement, current_time, current_velocity)
+
+        # Handle max overshoot
+        if (
+            self.max_overshoot is None
+            or (measurement - self.setpoint) > self.max_overshoot
+        ):
+            self.max_overshoot = measurement - self.setpoint
+
+        # Clear the screen
+        controller.screen.clear_screen()
+
+        # Print position and error
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(
+            measurement,
+            "/",
+            self.setpoint,
+            " (e=",
+            (self.setpoint - measurement),
+            ")",
+            sep="",
+        )
+
+        # Print current time and max overshoot
+        controller.screen.set_cursor(2, 1)
+        controller.screen.print(
+            (current_time - self.start_time),
+            " ms; ",
+            self.max_overshoot,
+            " max over",
+            sep="",
+        )
+
+        # Print settled result if settled
+        if self.is_settled():
+            controller.screen.set_cursor(3, 1)
+            controller.screen.print(
+                "Time: ", self.settle_time, " (e=", self.settle_error, ")", sep=""
+            )
+
+
+def pid_toggle(pid_ctrl: PIDController) -> None:
+    # Reset timer and encoder
+    brain.timer.clear()
+    toggle_motor.reset_position()
+
+    # Start the PID loop
+    while True:
+        # Add a measurement
+        output = pid_ctrl.add_measurement(
+            toggle_motor.position(DEGREES),
+            brain.timer.time(),
+            toggle_motor.velocity(RPM),
+        )
+
+        # Exit if settled
+        if pid_ctrl.is_settled():
+            break
+
+        # Move motor from measurement
+        toggle_motor.spin(FORWARD, output, VOLT)
+
+        # Stay at limit of 20hz
+        wait(50)
+
+    # Stop after settling
+    toggle_motor.stop()
+
+
+def tune_pid_toggle() -> None:
+    # Create tuning controller
+    tuning_controller = TunePIDController()
+
+    # Start the tuning menu
+    tuning_controller.start_ui()
+
+
 def pid_control_toggle():
     brain.timer.clear()
     toggle_motor.reset_position()
 
     create_event_listeners()
 
-    tuning_pid_controller = TunePIDController("toggle pid", 0, 0.001, 0, 0.001, 0, 0.001, 0, 10, 360, brain.timer.time(), -12, 12, 2, 20)
+    tuning_pid_controller = TunePIDController(
+        "toggle pid",
+        0,
+        0.001,
+        0,
+        0.001,
+        0,
+        0.001,
+        0,
+        10,
+        360,
+        brain.timer.time(),
+        -12,
+        12,
+        2,
+        20,
+    )
     tuning_pid_controller.start_ui()
 
     # pid_controller = PIDController(kp, ki, kd, 0, 360, brain.timer.time(), -12, 12, 2, 20)
-    
+
     # while True:
     #     output = pid_controller.add_measurement(toggle_motor.position(DEGREES), brain.timer.time(), toggle_motor.velocity(RPM))
 
@@ -1453,7 +1616,6 @@ def pid_control_toggle():
     #     wait(50)
 
     # toggle_motor.stop()
-        
 
 
 # endregion
@@ -2272,7 +2434,9 @@ if __name__ == "__main__":
         # select_autonomous_route()
     else:
         # start_testing_mode()
-        pid_control_toggle()
+        create_event_listeners()
+        pid_toggle()
+        # pid_control_toggle()
         # auton_right()
         # auton_left()
         # turn_to_tag(4)
