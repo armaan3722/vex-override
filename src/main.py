@@ -70,10 +70,8 @@ def run_button_functions(button_pressed: str) -> None:
     temp_dictionary = on_button_presses.copy()
 
     if button_pressed == "a":
-        disable_event_listeners()
         temp_dictionary["button_a"]()
     elif button_pressed == "b":
-        disable_event_listeners()
         temp_dictionary["button_b"]()
     elif button_pressed == "up":
         temp_dictionary["button_up"]()
@@ -1557,7 +1555,13 @@ class TunePIDController(PIDController):
         rows = [self.name]
 
         for i in range(len(self.row_names)):
-            rows.append(self.row_names[i] + " " + str(self.row_values[i]))
+            if isinstance(self.row_values[i], float):
+                decimal_digits = len(str(self.row_steps[i]).split(".")[1])
+                text = "{:." + str(decimal_digits) + "}"
+                text = text.format(self.row_values[i])
+                rows.append(self.row_names[i] + " " + str(text))
+            else:
+                rows.append(self.row_names[i] + " " + str(self.row_values[i]))
 
         # Handle adding cursor
         rows[self.cursor_row] = "*" + rows[self.cursor_row]
@@ -1639,7 +1643,7 @@ class TunePIDController(PIDController):
 
         Disables all other event listeners and sets up an event listener to
         buttonB to end the test.  Then gets all constants from the testing UI,
-        and executes the pid function.
+        creates a thread for printing data, and executes the pid function.
         """
         # Adjust event listeners
         disable_event_listeners()
@@ -1649,6 +1653,9 @@ class TunePIDController(PIDController):
         self.kp, self.ki, self.kd, self.start_i, self.sign_flip_reset, self.setpoint = (
             self.row_values
         )
+
+        # Enable printing
+        self.print_thread = Thread(self.print_data)
 
         # Execute the function
         self.pid_function(self)
@@ -1672,6 +1679,42 @@ class TunePIDController(PIDController):
         self.max_overshoot = None
         self.settled_time = None
         self.settled_error = None
+
+    def print_data(self):
+        """Prints all data for tuning at a rate of 4hz.
+        
+        Prints data about setpoint, current position, error, time elapsed, max
+        overshoot, settled or not, and error and time when settled.  Only
+        prints 4 times a second to prevent slowing down everything from the
+        controller.  Intended to be ran as a thread, since it will start an
+        infinite loop with zero break condition.
+        """
+        while True:
+            controller.screen.clear_screen()
+            
+            controller.screen.set_cursor(1, 1)
+            controller.screen.print(
+                (self.setpoint - self.previous_error), "/", self.setpoint, " (e=", self.previous_error, ")", sep=""
+            )
+
+            controller.screen.set_cursor(2, 1)
+            controller.screen.print(
+                (self.previous_time - self.start_time),
+                "ms (",
+                self.max_overshoot,
+                " max over)",
+                sep="",
+            )
+
+            controller.screen.set_cursor(3, 1)
+            if self.is_settled():
+                controller.screen.print(
+                    "settle ", self.settled_time, " (e=", self.settled_error, ")", sep=""
+                )
+            else:
+                controller.screen.print("Not settled")
+
+            wait(250)
 
     def update(
         self, measurement: float, current_time: float, current_velocity: float
@@ -1715,39 +1758,16 @@ class TunePIDController(PIDController):
             self.settled_time = current_time
             self.settled_error = error
 
-        # Print everything to the screen
-        controller.screen.clear_screen()
-
-        controller.screen.set_cursor(1, 1)
-        controller.screen.print(
-            measurement, "/", self.setpoint, " (e=", error, ")", sep=""
-        )
-
-        controller.screen.set_cursor(2, 1)
-        controller.screen.print(
-            (current_time - self.start_time),
-            "ms (",
-            self.max_overshoot,
-            " max over)",
-            sep="",
-        )
-
-        controller.screen.set_cursor(3, 1)
-        if self.is_settled():
-            controller.screen.print(
-                "settle ", self.settled_time, " (e=", self.settled_error, ")", sep=""
-            )
-        else:
-            controller.screen.print("Not settled")
-
         # Return the calculated output
         return output
 
     def end_test(self):
-        """End the running test by calling the end test function and redrawing
-        the UI."""
+        """End the running test by killing the print data thread, calling the
+        end test function and redrawing the UI."""
         # Call the end test function
         self.end_test_function()
+
+        self.print_thread.stop()
 
         # Draw the UI
         self.draw_ui()
@@ -1763,11 +1783,16 @@ TOGGLE_KD = 0.0
 TOGGLE_START_I = 0
 TOGGLE_SIGN_FLIP = False
 
+toggle_stop = False
+
 
 def run_toggle_pid(pid_controller: PIDController | None = None) -> None:
     # Create timer and reset encoder
+    global toggle_stop
+    toggle_stop = False
     toggle_motor.reset_position()
     pid_timer = Timer()
+    pid_timer.clear()
 
     # Handle PID controller
     if pid_controller is None:
@@ -1797,7 +1822,7 @@ def run_toggle_pid(pid_controller: PIDController | None = None) -> None:
         )
 
         # Check for settled
-        if pid_controller.is_settled():
+        if pid_controller.is_settled() or toggle_stop:
             break
 
         # Power the motor
@@ -1826,7 +1851,7 @@ def tune_toggle_pid() -> None:
         12,
         360,
         15,
-        3,
+        2,
         20,
         0,
         run_toggle_pid,
@@ -1836,6 +1861,8 @@ def tune_toggle_pid() -> None:
 
 
 def stop_toggle() -> None:
+    global toggle_stop
+    toggle_stop = True
     toggle_motor.stop()
 
 
