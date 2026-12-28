@@ -1237,10 +1237,13 @@ class PIDController:
 
         Raises:
             ValueError: when min_value is not less than max_value, or when
-                start_i, settled_tolerance, max_settled_speed, or start_time
-                are negative.
+                kp, ki, kd, start_i, settled_tolerance, max_settled_speed, or
+                start_time are negative.
         """
         # Raise errors for out of range values
+        check_in_range(kp, 0, None, True, True)
+        check_in_range(ki, 0, None, True, True)
+        check_in_range(kd, 0, None, True, True)
         check_in_range(start_i, 0, None, True, True)
         check_in_range(min_value, None, max_value, True, False)
         check_in_range(settled_tolerance, 0, None, True, True)
@@ -1442,7 +1445,11 @@ def run_toggle_pid(pid_controller: PIDController | None = None) -> None:
     # PID loop
     while True:
         # Get output
-        output = pid_controller.update(toggle_motor.position(DEGREES), pid_timer.time(MSEC), toggle_motor.velocity(RPM))
+        output = pid_controller.update(
+            toggle_motor.position(DEGREES),
+            pid_timer.time(MSEC),
+            toggle_motor.velocity(RPM),
+        )
 
         # Check for settled
         if pid_controller.is_settled():
@@ -1456,247 +1463,338 @@ def run_toggle_pid(pid_controller: PIDController | None = None) -> None:
 
     toggle_motor.stop()
 
-#
-# class TunePIDController(PIDController):
-#     """A PIDController subclass with interactive parameter tuning.
-#
-#     Extends PIDController to allow step-wise adjustment of kp, ki, kd,
-#     and integral_band (start_i) through a UI, while recording tuning
-#     metrics like overshoot and settle time.
-#     """
-#
-#     def __init__(
-#         self,
-#         name: str,
-#         initial_kp: float,
-#         initial_ki: float,
-#         initial_kd: float,
-#         initial_start_i: float,
-#         step_kp: float,
-#         step_ki: float,
-#         step_kd: float,
-#         step_start_i: float,
-#         setpoint: float,
-#         start_time: float,
-#         min_value: float,
-#         max_value: float,
-#         settled_tolerance: float,
-#         max_settled_speed: float,
-#         pid_function,
-#     ) -> None:
-#         """Initialize the tuning PID controller.
-#
-#         Args:
-#             name: The name to print in the menu.
-#             initial_kp: Initial proportional gain.
-#             initial_ki: Initial integral gain.
-#             initial_kd: Initial derivative gain.
-#             initial_start_i: Initial integral band threshold.
-#             setpoint: The target value for the controller.
-#             start_time: The current time in milliseconds.
-#             min_value: The minimum output value.
-#             max_value: The maximum output value.
-#             settled_tolerance: Error threshold to consider settled.
-#             max_settled_speed: Velocity threshold to consider settled.
-#             step_kp: Step size for kp adjustment in the UI.
-#             step_ki: Step size for ki adjustment in the UI.
-#             step_kd: Step size for kd adjustment in the UI.
-#             step_start_i: Step size for start_i adjustment in the UI.
-#             pid_function: A callable that receives this controller instance,
-#                 used for toggling between tuning and normal operation.
-#         """
-#         # Run the super init function
-#         super().__init__(
-#             initial_kp,
-#             initial_ki,
-#             initial_kd,
-#             initial_start_i,
-#             setpoint,
-#             start_time,
-#             min_value,
-#             max_value,
-#             settled_tolerance,
-#             max_settled_speed,
-#         )
-#
-#         # Initialize values
-#         self.name = name
-#         self.step_kp = step_kp
-#         self.step_ki = step_ki
-#         self.step_kd = step_kd
-#         self.step_start_i = step_start_i
-#         self.pid_function = pid_function
-#
-#         # Handle creating the lists and variables for the ui
-#         self.row_names = ["kp", "ki", "kd", "start i"]
-#         self.row_values = [self.kp, self.ki, self.kd, self.start_i]
-#         self.row_steps = [self.step_kp, self.step_ki, self.step_kd, self.step_start_i]
-#         self.row_displayed = 0
-#         self.cursor_row = 1
-#
-#     def draw_ui(self) -> None:
-#         """Draw the ui for adjusting PID constants."""
-#         # Create list of rows to display
-#         rows = [self.name]
-#
-#         for i in range(len(self.row_names)):
-#             rows.append(self.row_names[i] + " " + str(self.row_values[i]))
-#
-#         # Prevent out of range cursor ids
-#         if self.cursor_row < 0:
-#             self.cursor_row = 0
-#         elif self.cursor_row > len(rows) - 1:
-#             self.cursor_row = len(rows) - 1
 
+class TunePIDController(PIDController):
+    """A class to create a tuning PID controller object, which behaves as a
+    regular PIDController object, except with a tuning UI and extra stats
+    printed to the controller screen."""
 
-#         # Create the rows to display
-#         rows = [self.name]
-#
-#         i = 0
-#         for i in range(4):
-#             rows.append(self.row_names[i] + " " + str(self.row_values[i]))
-#
-#         # Handle invalid cursor ids
-#         if self.cursor_row < 0:
-#             self.cursor_row = 1
-#         elif self.cursor_row > len(rows) - 1:
-#             self.cursor_row = len(rows) - 1
-#
-#         # Make cursor set the row displayed
-#         if self.cursor_row < self.row_displayed:
-#             self.row_displayed = self.cursor_row
-#         elif self.cursor_row > self.row_displayed + 2:
-#             self.row_displayed = self.cursor_row - 2
-#
-#         # Handle cursor not allowed on first row
-#         if self.cursor_row == 0:
-#             self.cursor_row = 1
-#
-#         # Handle adding cursor to row
-#         if self.row_displayed == self.cursor_row:
-#             rows[self.row_displayed] = "*" + rows[self.row_displayed]
-#         elif self.row_displayed + 1 == self.cursor_row:
-#             rows[self.row_displayed + 1] = "*" + rows[self.row_displayed + 1]
-#         elif self.row_displayed + 2 == self.cursor_row:
-#             rows[self.row_displayed + 2] = "*" + rows[self.row_displayed + 2]
-#
-#         # Draw based on row
-#         controller.screen.clear_screen()
-#         controller.screen.set_cursor(1, 1)
-#         controller.screen.print(rows[self.row_displayed])
-#         controller.screen.set_cursor(2, 1)
-#         controller.screen.print(rows[self.row_displayed + 1])
-#         controller.screen.set_cursor(3, 1)
-#         controller.screen.print(rows[self.row_displayed + 2])
-#
-#         # Create event listeners for buttons
-#         disable_event_listeners()
-#         on_button_presses["button_down"] = self.increase_row
-#         on_button_presses["button_up"] = self.decrease_row
-#         on_button_presses["button_right"] = self.increase_value
-#         on_button_presses["button_left"] = self.decrease_value
-#
-#     def increase_row(self):
-#         self.cursor_row += 1
-#         self.start_ui()
-#
-#     def decrease_row(self):
-#         self.cursor_row -= 1
-#         self.start_ui()
-#
-#     def increase_value(self):
-#         # Get row to increase, disclude the title row
-#         row_to_increase = self.cursor_row - 1
-#
-#         # Increase the row
-#         self.row_values[row_to_increase] += self.row_steps[row_to_increase]
-#         self.row_values[row_to_increase] = round(self.row_values[row_to_increase], 7)
-#
-#         # Redraw menu
-#         self.start_ui()
-#
-#     def decrease_value(self):
-#         # Get row to decrease, disclude the title row
-#         row_to_decrease = self.cursor_row - 1
-#
-#         # Increase the row
-#         self.row_values[row_to_decrease] -= self.row_steps[row_to_decrease]
-#         self.row_values[row_to_decrease] = round(self.row_values[row_to_decrease], 7)
-#
-#         # Redraw menu
-#         self.start_ui()
-#
-#     def run_pid_test(self):
-#         controller.screen.clear_screen()
-#         controller.screen.set_cursor(1, 1)
-#         controller.screen.print("Running")
-#
-#         # Disable event listeners
-#         disable_event_listeners()
-#
-#         # Create an event listener to end test
-#         # on screen press button b do something
-#
-#         # Call toggle function and pass in controller
-#         self.pid_function(self)
-#
-#     def add_measurement(
-#         self, measurement: float, current_time: float, current_velocity: float
-#     ):
-#         # Handle settle data
-#         if not self.is_settled() and self.settle_time is None:
-#             self.settle_time = current_time
-#             self.settle_error = self.setpoint - measurement
-#
-#         # Call super add measurement
-#         super().add_measurement(measurement, current_time, current_velocity)
-#
-#         # Handle max overshoot
-#         if (
-#             self.max_overshoot is None
-#             or (measurement - self.setpoint) > self.max_overshoot
-#         ):
-#             self.max_overshoot = measurement - self.setpoint
-#
-#         # Clear the screen
-#         controller.screen.clear_screen()
-#
-#         # Print position and error
-#         controller.screen.set_cursor(1, 1)
-#         controller.screen.print(
-#             measurement,
-#             "/",
-#             self.setpoint,
-#             " (e=",
-#             (self.setpoint - measurement),
-#             ")",
-#             sep="",
-#         )
-#
-#         # Print current time and max overshoot
-#         controller.screen.set_cursor(2, 1)
-#         controller.screen.print(
-#             (current_time - self.start_time),
-#             " ms; ",
-#             self.max_overshoot,
-#             " max over",
-#             sep="",
-#         )
-#
-#         # Print settled result if settled
-#         if self.is_settled():
-#             controller.screen.set_cursor(3, 1)
-#             controller.screen.print(
-#                 "Time: ", self.settle_time, " (e=", self.settle_error, ")", sep=""
-#             )
+    def __init__(
+        self,
+        name: str,
+        initial_kp: float,
+        initial_ki: float,
+        initial_kd: float,
+        initial_start_i: float,
+        initial_sign_flip_reset: bool,
+        step_kp: float,
+        step_ki: float,
+        step_kd: float,
+        step_start_i: float,
+        min_value: float,
+        max_value: float,
+        setpoint: float,
+        step_setpoint: float,
+        settled_tolerance: float,
+        max_settled_speed: float,
+        start_time: float,
+        pid_function,
+        end_test_function,
+    ) -> None:
+        """Create an instance of the TunePIDController class.
 
+        Creates a PID controller using all values provided, and sets up an
+        interactive UI for adjusting parameters and tuning the PID.
 
-# def tune_pid_toggle() -> None:
-#     # Create tuning controller
-#     tuning_controller = TunePIDController()
-#
-#     # Start the tuning menu
-#     tuning_controller.start_ui()
+        Args:
+            name: The name to display at the top of the UI.
+            initial_kp: The value to start at for kp, the proportional
+                constant.
+            initial_ki: The value to start at for ki, the integral constant.
+            initial_kd: The value to start at for kd, the derivative constant.
+            initial_start_i: The value to start at for start_i, the point at
+                which to start accumulating error for the integral.  If set to
+                0, this feature is disabled and error is always accumulated.
+            initial_sign_flip_reset: The value to start at for sign_flip_reset,
+                which is whether or not to set integral to 0 when the sign of
+                the error is changed.
+            step_kp: The amount to go up or down when adjusting kp.
+            step_ki: The amount to go up or down when adjusting ki.
+            step_kd: The amount to go up or down when adjusting kd.
+            step_start_i: The amount to go up or down when adjusting start_i.
+            min_value: The minimum output value.
+            max_value: The maximum output value.
+            setpoint: The target point to use when calculating error.
+            step_setpoint: The amount to go up or down when adjusting setpoint.
+            settled_tolerance: The distance from setpoint which counts as
+                settled.
+            max_settled_speed: The maximum speed of the motor to count as settled
+            start_time: The time that the PID loop started, in milliseconds.
+            pid_function: The function to call to run the PID loop, function
+                must have only one parameter, and that parameter must be pid
+                controller object.
+            end_test_function: The function to call when ending a test.  Should
+                be a basic function that just stops any motors or other ongoing
+                processes.
+
+        Raises:
+            ValueError: When min_value is equal to or greater than max_value,
+                or if initial_kp, initial_ki, initial_kd, initial_start_i, step_kp,
+                step_ki, step_kd, step_start_i, step_setpoint, settled_tolerance,
+                max_settled_speed, or start_time are negative.
+        """
+        # Raise value errors
+        check_in_range(initial_kp, 0, None, True, True)
+        check_in_range(initial_ki, 0, None, True, True)
+        check_in_range(initial_kd, 0, None, True, True)
+        check_in_range(initial_start_i, 0, None, True, True)
+        check_in_range(step_kp, 0, None, True, True)
+        check_in_range(step_ki, 0, None, True, True)
+        check_in_range(step_kd, 0, None, True, True)
+        check_in_range(step_start_i, 0, None, True, True)
+        check_in_range(min_value, None, max_value, True, False)
+        check_in_range(step_setpoint, 0, None, True, True)
+        check_in_range(settled_tolerance, 0, None, True, True)
+        check_in_range(max_settled_speed, 0, None, True, True)
+        check_in_range(start_time, 0, None, True, True)
+
+        # Call super init
+        super().__init__(
+            initial_kp,
+            initial_ki,
+            initial_kd,
+            initial_start_i,
+            initial_sign_flip_reset,
+            min_value,
+            max_value,
+            setpoint,
+            settled_tolerance,
+            max_settled_speed,
+            start_time,
+        )
+
+        # Initialize instance variables
+        self.name = name
+        self.pid_function = pid_function
+        self.end_test_function = end_test_function
+
+        # Create the variables for displaying stuff on the screen
+        self.cursor_row = 1
+        self.row_to_display = 0
+        self.row_names = ["kp", "ki", "kd", "start i", "sign flip", "setpoint"]
+        self.row_values = [
+            self.kp,
+            self.ki,
+            self.kd,
+            self.start_i,
+            self.sign_flip_reset,
+            self.setpoint,
+        ]
+        self.row_steps = [
+            step_kp,
+            step_ki,
+            step_kd,
+            step_start_i,
+            "boolean",
+            step_setpoint,
+        ]
+        self.row_min_values = [0, 0, 0, 0, None, None]
+
+        # Data tracking variables
+        self.max_overshoot = None
+        self.settled_time = None
+        self.settled_error = None
+
+    def draw_ui(self) -> None:
+        """Draw the PID tuning UI.
+
+        Draws a basic UI for adjusting PID settings.  Allows using the
+        controller to view the current values and adjust them for kp, ki, kd,
+        start i, sign flip reset, and setpoint.  Only shows 3 rows at a time on
+        the screen.  After displaying everything, creates event listeners on
+        buttonUp, buttonDown, buttonRight, buttonLeft, and buttonA to make the
+        UI interactive.
+        """
+        # Create the rows to display
+        rows = [self.name]
+
+        for i in range(len(self.row_names)):
+            rows.append(self.row_names[i] + " " + str(self.row_values[i]))
+
+        # Handle adding cursor
+        rows[self.cursor_row] = "*" + rows[self.cursor_row]
+
+        # Print all the data
+        controller.screen.clear_screen()
+
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(rows[self.row_to_display])
+
+        controller.screen.set_cursor(2, 1)
+        controller.screen.print(rows[self.row_to_display + 1])
+
+        controller.screen.set_cursor(3, 1)
+        controller.screen.print(rows[self.row_to_display + 2])
+
+        # Create event listeners
+        disable_event_listeners()
+        on_button_presses["button_down"] = self.scroll_down
+        on_button_presses["button_up"] = self.scroll_up
+        on_button_presses["button_right"] = self.increase_value
+        on_button_presses["button_left"] = self.decrease_value
+        on_button_presses["button_a"] = self.run_test
+
+    def scroll_down(self) -> None:
+        """Scroll down on the screen."""
+        # Adjust cursor row
+        self.cursor_row = min(self.cursor_row + 1, len(self.row_names))
+
+        # Change row to display if cursor more than 2 lines away
+        self.row_to_display = max(self.row_to_display, self.cursor_row - 2)
+
+        self.draw_ui()
+
+    def scroll_up(self) -> None:
+        """Scroll up on the screen."""
+        # Adjust cursor row
+        self.cursor_row = max(self.cursor_row - 1, 0)
+
+        # Change row to display if cursor above the row to display
+        self.row_to_display = min(self.row_to_display, self.cursor_row)
+
+        # Prevent the cursor from being in the row for the name
+        if self.cursor_row == 0:
+            self.cursor_row = 1
+
+        self.draw_ui()
+
+    def increase_value(self) -> None:
+        """Increase the selected value by its step value."""
+        # Check if boolean, use cursor row - 1 to handle first row being name
+        if self.row_steps[self.cursor_row - 1] == "boolean":
+            self.row_values[self.cursor_row - 1] = True
+        else:
+            self.row_values[self.cursor_row - 1] += self.row_steps[self.cursor_row - 1]
+
+        self.draw_ui()
+
+    def decrease_value(self) -> None:
+        """Decrease the selected value by its step value, without going below
+        the minimum value."""
+        # Check if boolean, use cursor row - 1 to handle first row being name
+        if self.row_steps[self.cursor_row - 1] == "boolean":
+            self.row_values[self.cursor_row - 1] = False
+        else:
+            self.row_values[self.cursor_row - 1] -= self.row_steps[self.cursor_row - 1]
+
+        # Prevent from going under the min value
+        if self.row_min_values[self.cursor_row - 1] is not None:
+            self.row_values[self.cursor_row - 1] = max(
+                self.row_values[self.cursor_row - 1],
+                self.row_min_values[self.cursor_row - 1],
+            )
+
+        self.draw_ui()
+
+    def run_test(self) -> None:
+        """Run a test with the specified values from the tuning UI.
+
+        Disables all other event listeners and sets up an event listener to
+        buttonB to end the test.  Then gets all constants from the testing UI,
+        and executes the pid function.
+        """
+        # Adjust event listeners
+        disable_event_listeners()
+        on_button_presses["button_b"] = self.end_test
+
+        # Get values back from UI
+        self.kp, self.ki, self.kd, self.start_i, self.sign_flip_reset, self.setpoint = (
+            self.row_values
+        )
+
+        # Execute the function
+        self.pid_function(self)
+
+    def reset(self, start_time: float) -> None:
+        """Resets all state tracking variables to redo PID loop.
+
+        Args:
+            start_time: The time that the PID loop starts.
+
+        Raises:
+            ValueError: If start_time is negative.
+        """
+        # Raise value errors
+        check_in_range(start_time, 0, None, True, True)
+
+        # Reset everything that super resets
+        super().reset(start_time)
+
+        # Reset tracking values
+        self.max_overshoot = None
+        self.settled_time = None
+        self.settled_error = None
+
+    def update(self, measurement: float, current_time: float, current_velocity: float) -> float:
+        """Update the PID loop and the PID tuning data with a new point of
+        measurement.
+
+        First, takes the values provided, and gives them to the PIDController
+        output, to calculate the output value and update all state tracking
+        variables.  Second, calculates the error and max overshoot.  Third,
+        displays all of that data, as well as data about settled time, current
+        position, and more on the controller screen.  Ends with returning the
+        output to be given to the motor.
+
+        Args:
+            measurement: The point of measurement to be added.
+            current_time: The time of the measurement, in ms.
+            current_velocity: The current velocity, in RPM.
+
+        Returns:
+            float: The output to be given to the motor.
+
+        Raises:
+            ValueError: If current_time is less that self.previous_time
+        """
+        # Raise value errors
+        check_in_range(current_time, self.previous_time, None, True, True)
+
+        # Get the output
+        output = super().update(measurement, current_time, current_velocity)
+
+        # Get the error for displaying
+        error = self.setpoint - measurement
+
+        # Handle max overshoot
+        if self.max_overshoot is None or -error > self.max_overshoot:
+            self.max_overshoot = -error
+
+        # Handle settled data
+        if self.settled_time is None and self.is_settled():
+            self.settled_time = current_time
+            self.settled_error = error
+
+        # Print everything to the screen
+        controller.screen.clear_screen()
+
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(measurement, "/", self.setpoint, " (e=", error, ")", sep="")
+
+        controller.screen.set_cursor(2, 1)
+        controller.screen.print((current_time - self.start_time), "ms (", self.max_overshoot, " max over)", sep="")
+
+        controller.screen.set_cursor(3, 1)
+        if self.is_settled():
+            controller.screen.print("settle ", self.settled_time, " (e=", self.settled_error, ")", sep="")
+        else:
+            controller.screen.print("Not settled")
+
+        # Return the calculated output
+        return output
+
+    def end_test(self):
+        """End the running test by calling the end test function and redrawing
+        the UI."""
+        # Call the end test function
+        self.end_test_function()
+
+        # Draw the UI
+        self.draw_ui()
+
+    def start_tuning(self):
+        """Start the tuning UI."""
+        self.draw_ui()
 
 
 # endregion
