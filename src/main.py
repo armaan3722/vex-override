@@ -1412,58 +1412,6 @@ class PIDController:
         self.integral = 0.0
 
 
-TOGGLE_KP = 0.05
-TOGGLE_KI = 0.0
-TOGGLE_KD = 0.0
-TOGGLE_START_I = 0
-TOGGLE_SIGN_FLIP = False
-
-
-def run_toggle_pid(pid_controller: PIDController | None = None) -> None:
-    # Create timer and reset encoder
-    toggle_motor.reset_position()
-    pid_timer = Timer()
-
-    # Handle PID controller
-    if pid_controller is None:
-        pid_controller = PIDController(
-            TOGGLE_KP,
-            TOGGLE_KI,
-            TOGGLE_KD,
-            TOGGLE_START_I,
-            TOGGLE_SIGN_FLIP,
-            -12,
-            12,
-            360,
-            2,
-            20,
-            pid_timer.time(MSEC),
-        )
-    else:
-        pid_controller.reset(pid_timer.time(MSEC))
-
-    # PID loop
-    while True:
-        # Get output
-        output = pid_controller.update(
-            toggle_motor.position(DEGREES),
-            pid_timer.time(MSEC),
-            toggle_motor.velocity(RPM),
-        )
-
-        # Check for settled
-        if pid_controller.is_settled():
-            break
-
-        # Power the motor
-        toggle_motor.spin(FORWARD, output, VOLT)
-
-        # Wait
-        wait(50)
-
-    toggle_motor.stop()
-
-
 class TunePIDController(PIDController):
     """A class to create a tuning PID controller object, which behaves as a
     regular PIDController object, except with a tuning UI and extra stats
@@ -1725,7 +1673,9 @@ class TunePIDController(PIDController):
         self.settled_time = None
         self.settled_error = None
 
-    def update(self, measurement: float, current_time: float, current_velocity: float) -> float:
+    def update(
+        self, measurement: float, current_time: float, current_velocity: float
+    ) -> float:
         """Update the PID loop and the PID tuning data with a new point of
         measurement.
 
@@ -1769,14 +1719,24 @@ class TunePIDController(PIDController):
         controller.screen.clear_screen()
 
         controller.screen.set_cursor(1, 1)
-        controller.screen.print(measurement, "/", self.setpoint, " (e=", error, ")", sep="")
+        controller.screen.print(
+            measurement, "/", self.setpoint, " (e=", error, ")", sep=""
+        )
 
         controller.screen.set_cursor(2, 1)
-        controller.screen.print((current_time - self.start_time), "ms (", self.max_overshoot, " max over)", sep="")
+        controller.screen.print(
+            (current_time - self.start_time),
+            "ms (",
+            self.max_overshoot,
+            " max over)",
+            sep="",
+        )
 
         controller.screen.set_cursor(3, 1)
         if self.is_settled():
-            controller.screen.print("settle ", self.settled_time, " (e=", self.settled_error, ")", sep="")
+            controller.screen.print(
+                "settle ", self.settled_time, " (e=", self.settled_error, ")", sep=""
+            )
         else:
             controller.screen.print("Not settled")
 
@@ -1795,6 +1755,88 @@ class TunePIDController(PIDController):
     def start_tuning(self):
         """Start the tuning UI."""
         self.draw_ui()
+
+
+TOGGLE_KP = 0.05
+TOGGLE_KI = 0.0
+TOGGLE_KD = 0.0
+TOGGLE_START_I = 0
+TOGGLE_SIGN_FLIP = False
+
+
+def run_toggle_pid(pid_controller: PIDController | None = None) -> None:
+    # Create timer and reset encoder
+    toggle_motor.reset_position()
+    pid_timer = Timer()
+
+    # Handle PID controller
+    if pid_controller is None:
+        pid_controller = PIDController(
+            TOGGLE_KP,
+            TOGGLE_KI,
+            TOGGLE_KD,
+            TOGGLE_START_I,
+            TOGGLE_SIGN_FLIP,
+            -12,
+            12,
+            360,
+            2,
+            20,
+            pid_timer.time(MSEC),
+        )
+    else:
+        pid_controller.reset(pid_timer.time(MSEC))
+
+    # PID loop
+    while True:
+        # Get output
+        output = pid_controller.update(
+            toggle_motor.position(DEGREES),
+            pid_timer.time(MSEC),
+            toggle_motor.velocity(RPM),
+        )
+
+        # Check for settled
+        if pid_controller.is_settled():
+            break
+
+        # Power the motor
+        toggle_motor.spin(FORWARD, output, VOLT)
+
+        # Wait
+        wait(50)
+
+    toggle_motor.stop()
+
+
+def tune_toggle_pid() -> None:
+    # Create the tuning controller
+    tuning_controller = TunePIDController(
+        "Toggle",
+        TOGGLE_KP,
+        TOGGLE_KI,
+        TOGGLE_KD,
+        TOGGLE_START_I,
+        TOGGLE_SIGN_FLIP,
+        0.001,
+        0.0001,
+        0.0001,
+        10,
+        -12,
+        12,
+        360,
+        15,
+        3,
+        20,
+        0,
+        run_toggle_pid,
+        stop_toggle,
+    )
+    tuning_controller.start_tuning()
+
+
+def stop_toggle() -> None:
+    toggle_motor.stop()
 
 
 # endregion
@@ -2614,7 +2656,8 @@ if __name__ == "__main__":
     else:
         # start_testing_mode()
         create_event_listeners()
-        run_toggle_pid()
+        tune_toggle_pid()
+        # run_toggle_pid()
         # pid_control_toggle()
         # auton_right()
         # auton_left()
