@@ -1020,7 +1020,7 @@ class SixOptionTouchscreenSelection(TouchscreenSelection):
             self.button_selected = self.top_right_id
             self.draw_menu(True)
             autonomous_route[self.auton_route_key] = self.top_right_id
-        elif 10 <= click_x <= 230 and 70 <= click_y <= 120:
+        elif 10 <= click_x <= 230 and 70 <= click_y <= 110:
             # Middle left button pressed
             self.button_selected = self.middle_left_id
             self.draw_menu(True)
@@ -1755,7 +1755,7 @@ class TunePIDController(PIDController):
 
         # Handle settled data
         if self.settled_time is None and self.is_settled():
-            self.settled_time = current_time
+            self.settled_time = current_time - self.start_time
             self.settled_error = error
 
         # Return the calculated output
@@ -2065,7 +2065,7 @@ def user_control() -> None:
         button_a_pressed = control_toggle(button_a_pressed)
 
         # Limit loop speed at 50hz
-        wait(20 - timer.time())
+        wait(max(20 - timer.time(), 1))
 
 
 # endregion
@@ -2149,6 +2149,7 @@ class SelectionHandler:
 
     def start_event_listeners(self) -> None:
         """Creates event listeners for controller buttons."""
+        disable_event_listeners()
         on_button_presses["button_a"] = self.next_menu
         on_button_presses["button_b"] = self.previous_menu
         on_button_presses["button_up"] = self.add_number
@@ -2157,11 +2158,13 @@ class SelectionHandler:
     def next_menu(self) -> None:
         """Move to the next menu."""
         if self.next_function is not None:
+            disable_event_listeners()
             self.next_function()
 
     def previous_menu(self) -> None:
         """Move to the previous menu."""
         if self.previous_function is not None:
+            disable_event_listeners()
             self.previous_function()
 
     def print_info(self) -> None:
@@ -2676,7 +2679,7 @@ if __name__ == "__main__":
     if not testing:
         # select_autonomous_route_b_exists(True)
         # select_scoring_direction(True)
-        competition = Competition(user_control, auton_left)
+        competition = Competition(user_control, autonomous)
         pre_autonomous()
         # select_autonomous_route_a_team(True)
         # select_autonomous_route()
