@@ -189,6 +189,7 @@ TOGGLE_KI = 0.0035
 TOGGLE_KD = 0.0015
 TOGGLE_START_I = 0
 TOGGLE_SIGN_FLIP = True
+TOGGLE_MAX_ACCELERATION = 0
 # endregion
 
 
@@ -1212,6 +1213,7 @@ def run_toggle(pid_controller: PIDController | None = None) -> None:
             TOGGLE_KD,
             TOGGLE_START_I,
             TOGGLE_SIGN_FLIP,
+            TOGGLE_MAX_ACCELERATION,
             -12,
             12,
             360,
@@ -1254,9 +1256,11 @@ def tune_toggle_pid() -> None:
         TOGGLE_KD,
         TOGGLE_START_I,
         TOGGLE_SIGN_FLIP,
+        TOGGLE_MAX_ACCELERATION,
         0.001,
         0.0001,
         0.0001,
+        10,
         10,
         -12,
         12,
@@ -1293,6 +1297,7 @@ class PIDController:
         kd: float,
         start_i: float,
         sign_flip_reset: bool,
+        max_acceleration: float,
         min_value: float,
         max_value: float,
         setpoint: float,
@@ -1316,6 +1321,9 @@ class PIDController:
             sign_flip_reset: Whether or not to enable sign flip resets for the
                 integral, where if the sign on the error changes (positive,
                 negative, or 0), then the integral is set to 0.
+            max_acceleration: The maximum speed to increase voltage my when
+                accelerating, in volts per second.  Only applies to
+                acceleration, not deceleration.
             min_value: The minimum output value.
             max_value: The maximum output value.
             setpoint: The target which the PID controller will use to calculate
@@ -1329,14 +1337,15 @@ class PIDController:
 
         Raises:
             ValueError: when min_value is not less than max_value, or when
-                kp, ki, kd, start_i, settled_tolerance, max_settled_speed, or
-                start_time are negative.
+                kp, ki, kd, start_i, max_acceleration, settled_tolerance,
+                max_settled_speed, or start_time are negative.
         """
         # Raise errors for out of range values
         check_in_range(kp, 0, None, True, True)
         check_in_range(ki, 0, None, True, True)
         check_in_range(kd, 0, None, True, True)
         check_in_range(start_i, 0, None, True, True)
+        check_in_range(max_acceleration, 0, None, True, True)
         check_in_range(min_value, None, max_value, True, False)
         check_in_range(settled_tolerance, 0, None, True, True)
         check_in_range(max_settled_speed, 0, None, True, True)
@@ -1348,6 +1357,7 @@ class PIDController:
         self.kd = kd
         self.start_i = start_i
         self.sign_flip_reset = sign_flip_reset
+        self.max_acceleration = max_acceleration
 
         # Minimum and maximum output
         self.min_value = min_value
@@ -1363,6 +1373,7 @@ class PIDController:
         self.previous_time = start_time
         self.previous_error = None
         self.previous_velocity = 0.0
+        self.previous_output = 0.0
         self.integral = 0.0
 
     def _get_sign(self, value: float) -> str:
@@ -1438,8 +1449,8 @@ class PIDController:
 
         First, gets the raw output and the updated integral from
         _calculate_pid().  The updates all state tracking variables.  Finally,
-        clamps the output to within the min and max values, before returning
-        that clamped output.
+        clamps the output to within the min and max values, and applies the max
+        acceleration rate, before returning that clamped output.
 
         Args:
             measurement: The new point of measurement for the metric being
@@ -1459,14 +1470,28 @@ class PIDController:
         # Get raw output and new integral from pure calculation
         raw_output, new_integral = self._calculate_pid(measurement, current_time)
 
+        # Handle max acceleration rate
+        if self.max_acceleration != 0:
+            max_value = min(
+                self.previous_output
+                + self.max_acceleration * (current_time - self.previous_time) / 1000,
+                self.max_value,
+            )
+        else:
+            max_value = self.max_value
+
+        # Get clamped output
+        output = max(self.min_value, min(max_value, raw_output))
+
         # Apply all state tracking updates
         self.integral = new_integral
         self.previous_time = current_time
         self.previous_error = self.setpoint - measurement
         self.previous_velocity = current_velocity
+        self.previous_output = output
 
         # Clamp output to range and return clamped value
-        return max(self.min_value, min(self.max_value, raw_output))
+        return output
 
     def is_settled(self) -> bool:
         """Check if the motor is settled using the most recently recorded
@@ -1501,6 +1526,7 @@ class PIDController:
         self.previous_time = start_time
         self.previous_error = None
         self.previous_velocity = 0.0
+        self.previous_output = 0.0
         self.integral = 0.0
 
 
@@ -1517,10 +1543,12 @@ class TunePIDController(PIDController):
         initial_kd: float,
         initial_start_i: float,
         initial_sign_flip_reset: bool,
+        initial_max_acceleration: float,
         step_kp: float,
         step_ki: float,
         step_kd: float,
         step_start_i: float,
+        step_max_acceleration: float,
         min_value: float,
         max_value: float,
         setpoint: float,
@@ -1548,10 +1576,14 @@ class TunePIDController(PIDController):
             initial_sign_flip_reset: The value to start at for sign_flip_reset,
                 which is whether or not to set integral to 0 when the sign of
                 the error is changed.
+            initial_max_acceleration: The initial value for the max
+                acceleration in volts per second.
             step_kp: The amount to go up or down when adjusting kp.
             step_ki: The amount to go up or down when adjusting ki.
             step_kd: The amount to go up or down when adjusting kd.
             step_start_i: The amount to go up or down when adjusting start_i.
+            step_max_acceleration: The amount to go up or down when adjusting
+                max_acceleration.
             min_value: The minimum output value.
             max_value: The maximum output value.
             setpoint: The target point to use when calculating error.
@@ -1569,19 +1601,23 @@ class TunePIDController(PIDController):
 
         Raises:
             ValueError: When min_value is equal to or greater than max_value,
-                or if initial_kp, initial_ki, initial_kd, initial_start_i, step_kp,
-                step_ki, step_kd, step_start_i, step_setpoint, settled_tolerance,
-                max_settled_speed, or start_time are negative.
+                or if initial_kp, initial_ki, initial_kd, initial_start_i,
+                initial_max_acceleration, step_kp, step_ki, step_kd,
+                step_start_i, step_max_acceleration, step_setpoint,
+                settled_tolerance, max_settled_speed, or start_time are
+                negative.
         """
         # Raise value errors
         check_in_range(initial_kp, 0, None, True, True)
         check_in_range(initial_ki, 0, None, True, True)
         check_in_range(initial_kd, 0, None, True, True)
         check_in_range(initial_start_i, 0, None, True, True)
+        check_in_range(initial_max_acceleration, 0, None, True, True)
         check_in_range(step_kp, 0, None, True, True)
         check_in_range(step_ki, 0, None, True, True)
         check_in_range(step_kd, 0, None, True, True)
         check_in_range(step_start_i, 0, None, True, True)
+        check_in_range(step_max_acceleration, 0, None, True, True)
         check_in_range(min_value, None, max_value, True, False)
         check_in_range(step_setpoint, 0, None, True, True)
         check_in_range(settled_tolerance, 0, None, True, True)
@@ -1595,6 +1631,7 @@ class TunePIDController(PIDController):
             initial_kd,
             initial_start_i,
             initial_sign_flip_reset,
+            initial_max_acceleration,
             min_value,
             max_value,
             setpoint,
@@ -1611,13 +1648,22 @@ class TunePIDController(PIDController):
         # Create the variables for displaying stuff on the screen
         self.cursor_row = 1
         self.row_to_display = 0
-        self.row_names = ["kp", "ki", "kd", "start i", "sign flip", "setpoint"]
+        self.row_names = [
+            "kp",
+            "ki",
+            "kd",
+            "start i",
+            "sign flip",
+            "max accel",
+            "setpoint",
+        ]
         self.row_values = [
             self.kp,
             self.ki,
             self.kd,
             self.start_i,
             self.sign_flip_reset,
+            self.max_acceleration,
             self.setpoint,
         ]
         self.row_steps = [
@@ -1626,9 +1672,10 @@ class TunePIDController(PIDController):
             step_kd,
             step_start_i,
             "boolean",
+            step_max_acceleration,
             step_setpoint,
         ]
-        self.row_min_values = [0, 0, 0, 0, None, None]
+        self.row_min_values = [0, 0, 0, 0, None, 0, None]
 
         # Data tracking variables
         self.max_overshoot = None
@@ -1651,8 +1698,8 @@ class TunePIDController(PIDController):
         for i in range(len(self.row_names)):
             if isinstance(self.row_values[i], float):
                 decimal_digits = len(str(self.row_steps[i]).split(".")[1])
-                text = "{:." + str(decimal_digits) + "}"
-                text = text.format(self.row_values[i])
+                text = "{:." + str(decimal_digits) + "f}"
+                text = text.format(self.row_values[i]).rstrip("0")
                 rows.append(self.row_names[i] + " " + str(text))
             else:
                 rows.append(self.row_names[i] + " " + str(self.row_values[i]))
@@ -1744,9 +1791,15 @@ class TunePIDController(PIDController):
         on_button_presses["button_b"] = self.end_test
 
         # Get values back from UI
-        self.kp, self.ki, self.kd, self.start_i, self.sign_flip_reset, self.setpoint = (
-            self.row_values
-        )
+        (
+            self.kp,
+            self.ki,
+            self.kd,
+            self.start_i,
+            self.sign_flip_reset,
+            self.max_acceleration,
+            self.setpoint,
+        ) = self.row_values
 
         # Enable printing
         self.print_thread = Thread(self.print_data)
