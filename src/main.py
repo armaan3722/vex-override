@@ -190,6 +190,8 @@ TOGGLE_KD = 0.0015
 TOGGLE_START_I = 0
 TOGGLE_SIGN_FLIP = True
 TOGGLE_MAX_ACCELERATION = 0
+TOGGLE_PID_CONTROLLER: PIDController
+"""Define this PID controller in the PID section."""
 # endregion
 
 
@@ -1207,22 +1209,9 @@ def run_toggle(pid_controller: PIDController | None = None) -> None:
 
     # Handle PID controller
     if pid_controller is None:
-        pid_controller = PIDController(
-            TOGGLE_KP,
-            TOGGLE_KI,
-            TOGGLE_KD,
-            TOGGLE_START_I,
-            TOGGLE_SIGN_FLIP,
-            TOGGLE_MAX_ACCELERATION,
-            -12,
-            12,
-            360,
-            2,
-            20,
-            pid_timer.time(MSEC),
-        )
-    else:
-        pid_controller.reset(pid_timer.time(MSEC))
+        pid_controller = TOGGLE_PID_CONTROLLER
+
+    pid_controller.reset(pid_timer.time(MSEC))
 
     # PID loop
     while True:
@@ -1935,6 +1924,21 @@ class TunePIDController(PIDController):
         self.draw_ui()
 
 
+TOGGLE_PID_CONTROLLER = PIDController(
+    TOGGLE_KP,
+    TOGGLE_KI,
+    TOGGLE_KD,
+    TOGGLE_START_I,
+    TOGGLE_SIGN_FLIP,
+    TOGGLE_MAX_ACCELERATION,
+    -12,
+    12,
+    360,
+    2,
+    20,
+    0,
+)
+
 # endregion
 
 
@@ -2101,27 +2105,12 @@ def control_arm() -> None:
         open_claw()
 
 
-def control_toggle(button_a_pressed: bool) -> bool:
-    """Control the toggle using the controller."""
-    if controller.buttonA.pressing() and not button_a_pressed:
-        button_a_pressed = True
-
-        # Run toggle
-        if not toggle_motor.is_spinning():
-            toggle_motor.spin_for(FORWARD, 1, TURNS, 100, PERCENT, wait=False)
-
-    elif not controller.buttonA.pressing() and button_a_pressed:
-        button_a_pressed = False
-
-    return button_a_pressed
-
-
 def user_control() -> None:
     """Handle all functionality required for the user control period."""
     # Create timer object
     timer = Timer()
 
-    button_a_pressed = False
+    on_button_presses["button_a"] = run_toggle
 
     # While loop
     while True:
@@ -2131,7 +2120,6 @@ def user_control() -> None:
         # Run control functions
         control_drivetrain()
         control_arm()
-        button_a_pressed = control_toggle(button_a_pressed)
 
         # Limit loop speed at 50hz
         wait(max(20 - timer.time(), 1))
@@ -2753,9 +2741,9 @@ if __name__ == "__main__":
         # select_autonomous_route_a_team(True)
         # select_autonomous_route()
     else:
-        # start_testing_mode()
-        create_event_listeners()
-        tune_toggle_pid()
+        start_testing_mode()
+        # create_event_listeners()
+        # tune_toggle_pid()
         # run_toggle_pid()
         # pid_control_toggle()
         # auton_right()
