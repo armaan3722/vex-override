@@ -2236,6 +2236,161 @@ class SelectionHandler:
         controller.screen.print(self.current_value)
 
 
+class RunTestMenu:
+    """A class for creating objects to handle running test functions and going back to previous menus."""
+
+    def __init__(
+        self, name: str, test_function, test_function_parameters, back_function
+    ) -> None:
+        """Initialize a RunTestMenu object.
+
+        Args:
+            name: What to print on the controller screen
+            test_function: The callback for the function to run a test.  Must be synchronous to work properly.
+            test_function_parameters: A tuple with parameters to be passed to the test function, or None to pass no parameters.
+            back_function: The callback to run the function for the previous menu.
+        """
+        # Initialize the values
+        self.name = name
+        self.test_function = test_function
+        self.test_function_parameters = test_function_parameters
+        self.back_function = back_function
+
+    def start_event_listeners(self) -> None:
+        """Create event listeners for buttons A and B"""
+        # Get rid of old event listeners
+        disable_event_listeners()
+
+        # Create new event listeners
+        on_button_presses["button_a"] = self.run_test
+        on_button_presses["button_b"] = self.previous_menu
+
+    def draw_ui(self) -> None:
+        """Write the test name on the screen."""
+        # Clear the screen
+        controller.screen.clear_screen()
+
+        # Write the name on the screen
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(self.name)
+
+    def run_test(self) -> None:
+        """Run the test function."""
+        # Print status
+        self.draw_ui()
+        controller.screen.set_cursor(2, 1)
+        controller.screen.print("Test running")
+
+        # Run the test
+        if self.test_function_parameters is not None:
+            self.test_function(*self.test_function_parameters)
+        else:
+            self.test_function()
+
+        # Print status
+        self.draw_ui()
+        controller.screen.set_cursor(2, 1)
+        controller.screen.print("No test running")
+
+    def previous_menu(self):
+        """Go back to the previous menu."""
+        disable_event_listeners()
+        self.back_function()
+
+
+class ListSelectionMenu:
+    """A class for creating menus that allow scrolling through a list of choices and picking which function to run next."""
+
+    def __init__(self, name: str, options, back_function) -> None:
+        """Instantiates a ListSelectionMenu object.
+
+        Args:
+            name: The name to display at the top of the menu.
+            options: A list of all the options to choose from.  Each list entry is a row on the list to choose from.  Each entry should be a 2 value tuple, where the first value is a string representing the name to use on the screen, and the second value is the callback for the function to run if selected.
+            back_function: The function callback to return to the previous menu.
+        """
+        # Create instance variables for parameters
+        self.name = name
+        self.options = options
+        self.back_function = back_function
+
+        # Screen scroll tracking variables
+        self.cursor_row = 1
+        self.row_displayed = 0
+
+    def start_event_listeners(self) -> None:
+        """Clear existing event listeners and create new ones for up, down, a, and b."""
+        # Clear old event listeners
+        disable_event_listeners()
+
+        # Create new event listener
+        on_button_presses["button_up"] = self.scroll_up
+        on_button_presses["button_down"] = self.scroll_down
+        on_button_presses["button_a"] = self.select_option
+        on_button_presses["button_b"] = self.previous_menu
+
+    def draw_ui(self) -> None:
+        """Draw the list selection UI."""
+        # Get all rows
+        rows = [self.name]
+        for i in range(len(self.options)):
+            rows.append(self.options[i][0])
+
+        # Handle adding cursor
+        rows[self.cursor_row] = "*" + rows[self.cursor_row]
+
+        # Do all displaying on screen
+        controller.screen.clear_screen()
+
+        controller.screen.set_cursor(1, 1)
+        controller.screen.print(rows[self.row_displayed])
+
+        controller.screen.set_cursor(2, 1)
+        controller.screen.print(rows[self.row_displayed + 1])
+
+        controller.screen.set_cursor(3, 1)
+        controller.screen.print(rows[self.row_displayed + 2])
+
+    def scroll_down(self) -> None:
+        """Move the cursor down by one row, and scroll the screen if necessary."""
+        # Move the cursor up
+        self.cursor_row = min(self.cursor_row + 1, len(self.options))
+
+        # Prevent cursor from being below screen
+        self.row_displayed = max(self.row_displayed, self.cursor_row - 2)
+
+        # Redraw UI
+        self.draw_ui()
+
+    def scroll_up(self) -> None:
+        """Move the cursor up by one row, and scroll the screen if necessary."""
+        # Move the cursor down
+        self.cursor_row = max(self.cursor_row - 1, 0)
+
+        # Prevent cursor from being above screen
+        self.row_displayed = min(self.row_displayed, self.cursor_row)
+
+        # Prevent cursor from being on row with name
+        if self.cursor_row == 0:
+            self.cursor_row = 1
+
+        # Redraw the screen
+        self.draw_ui()
+
+    def select_option(self) -> None:
+        """Run the function for the selected option."""
+        # Stop any more events
+        disable_event_listeners()
+
+        # Run desired function
+        self.options[self.cursor_row - 1][1]()
+
+    def previous_menu(self) -> None:
+        """Go back to the previous menu."""
+        disable_event_listeners()
+        self.back_function()
+
+
 # endregion
 
 
@@ -2243,175 +2398,83 @@ class SelectionHandler:
 def start_testing_mode() -> None:
     """Starts the mode for testing robot functionality, and routes between user
     control or autonomous testing."""
-    # Clear both screens
-    brain.screen.clear_screen()
+    # Clear screen and print testing message
     controller.screen.clear_screen()
-    create_event_listeners()
-
-    # Print testing message
-    brain.screen.set_cursor(1, 1)
     controller.screen.set_cursor(1, 1)
-    brain.screen.print("Testing mode")
     controller.screen.print("Testing mode")
 
-    wait(2, SECONDS)
+    wait(1, SECONDS)
 
-    # Print menu information
-    controller.screen.clear_screen()
-    controller.screen.set_cursor(1, 1)
-    controller.screen.print("A to drive")
-    controller.screen.set_cursor(2, 1)
-    controller.screen.print("B for auto")
-
-    # Create state variables
-    button_a_previously_pressed = True
-    button_b_previously_pressed = True
-
-    # Check for next action
-    while True:
-        if (controller.buttonA.pressing() and not button_a_previously_pressed) or (
-            controller.buttonB.pressing() and not button_b_previously_pressed
-        ):
-            break
-
-        # Update state
-        button_a_previously_pressed = controller.buttonA.pressing()
-        button_b_previously_pressed = controller.buttonB.pressing()
-
-        # Limit loop to 50hz
-        wait(20)
-
-    # Check which button was pressed
-    if controller.buttonA.pressing() and not button_a_previously_pressed:
-        controller.screen.clear_screen()
-        controller.screen.set_cursor(1, 1)
-        controller.screen.print("Driving mode")
-        user_control()
-    else:
-        select_auto_test_mode()
+    # Handle menu
+    menu = ListSelectionMenu(
+        "Testing mode",
+        [
+            ("Auto", select_auto_test_mode),
+            ("Driving", test_driver_control),
+            ("PID tuning", select_pid_to_tune),
+        ],
+        do_nothing_callback,
+    )
+    menu.start_event_listeners()
+    menu.draw_ui()
 
 
 def select_auto_test_mode() -> None:
-    """Lets user select which autonomous test mode to use.
+    """Select the autonomous testing mode to use."""
+    menu = ListSelectionMenu(
+        "Auto mode",
+        [("Low level", select_low_level_test), ("Full route", test_autonomous_route)],
+        start_testing_mode,
+    )
+    menu.start_event_listeners()
+    menu.draw_ui()
 
-    Options will be between testing low level autonomous, high level
-    autonomous, or full routines.
-    """
-    # Print info to screen
+
+def select_low_level_test() -> None:
+    """Let the user select a low level function to test from a list."""
+    menu = ListSelectionMenu(
+        "Low level test",
+        [
+            ("Drive cm", test_drive_cm_a_distance_menu),
+            ("Turn angle", test_turn_angle_a_angle),
+            ("Set arm height", test_set_arm_height_a_height),
+            ("Open claw", test_open_claw),
+            ("Close claw", test_close_claw),
+            ("Toggle", test_toggle),
+        ],
+        select_auto_test_mode,
+    )
+    menu.start_event_listeners()
+    menu.draw_ui()
+
+
+def test_autonomous_route() -> None:
+    """Select and then run an autonomous route."""
+    select_autonomous_route()
+    wait(5, SECONDS)
+    autonomous()
+
+
+def test_driver_control() -> None:
+    """A basic function for starting driver control test mode."""
+    # Print the info
     controller.screen.clear_screen()
     controller.screen.set_cursor(1, 1)
-    controller.screen.print("A for low level")
-    controller.screen.set_cursor(2, 1)
-    controller.screen.print("X for routines")
+    controller.screen.print("Driving mode")
 
-    # Create state tracking variables
-    button_a_previously_pressed = True
-    button_x_previously_pressed = True
-    button_b_previously_pressed = True
-
-    # Wait for button press
-    while True:
-        if (
-            (controller.buttonA.pressing() and not button_a_previously_pressed)
-            or (controller.buttonB.pressing() and not button_b_previously_pressed)
-            or (controller.buttonX.pressing() and not button_x_previously_pressed)
-        ):
-            break
-
-        # Update state
-        button_a_previously_pressed = controller.buttonA.pressing()
-        button_b_previously_pressed = controller.buttonB.pressing()
-        button_x_previously_pressed = controller.buttonX.pressing()
-
-        # Limit to 50hz
-        wait(20)
-
-    # Run correct functions
-    if controller.buttonA.pressing() and not button_a_previously_pressed:
-        select_low_level_function_test()
-    elif controller.buttonX.pressing() and not button_x_previously_pressed:
-        select_autonomous_route()
-        wait(5, SECONDS)
-        autonomous()
-    else:
-        # Runs if B pressed, goes back
-        start_testing_mode()
+    # Enable driver control
+    user_control()
 
 
-def select_low_level_function_test() -> None:
-    """Lets user select which low level function to test.
-
-    Uses predefined list of functions and labels to create a menu where the
-    user can scroll through function names and select one to test.  From there,
-    they will be routed to the testing menu for that specific function, as
-    defined in the initial list of functions.
-    """
-    # Set list of functions
-    # Switch this to test_drive_cm_deprecated if not working
-    low_level_functions = [
-        ("Drive CM", test_drive_cm_a_distance_menu),
-        ("Turn angle", test_turn_angle_a_angle),
-        ("Set arm", test_set_arm_height_a_height),
-        ("Close claw", close_claw),
-        ("Open claw", open_claw),
-    ]
-
-    # Define state variables
-    button_a_previously_pressed = True
-    button_b_previously_pressed = True
-    button_up_previously_pressed = True
-    button_down_previously_pressed = True
-    function_id = 0
-
-    # Create UI loop
-    while True:
-        # Print instructions
-        controller.screen.clear_screen()
-        controller.screen.set_cursor(1, 1)
-        controller.screen.print("Use up and down")
-        controller.screen.set_cursor(2, 1)
-        controller.screen.print("Select with A")
-
-        # Print current menu information
-        controller.screen.set_cursor(3, 1)
-        controller.screen.print(
-            str(function_id + 1) + "/" + str(len(low_level_functions))
-        )
-        controller.screen.set_cursor(4, 1)
-        controller.screen.print(low_level_functions[function_id][0])
-
-        # Check for button up pressed
-        if controller.buttonUp.pressing() and not button_up_previously_pressed:
-            function_id -= 1
-            function_id = max(function_id, 0)
-
-        # Check for button down pressed
-        if controller.buttonDown.pressing() and not button_down_previously_pressed:
-            function_id += 1
-            if function_id >= len(low_level_functions):
-                function_id = len(low_level_functions) - 1
-
-        # Check for button A or B pressed
-        if (controller.buttonA.pressing() and not button_a_previously_pressed) or (
-            controller.buttonB.pressing() and not button_b_previously_pressed
-        ):
-            break
-
-        # Update states
-        button_a_previously_pressed = controller.buttonA.pressing()
-        button_b_previously_pressed = controller.buttonB.pressing()
-        button_up_previously_pressed = controller.buttonUp.pressing()
-        button_down_previously_pressed = controller.buttonDown.pressing()
-
-        # Limit to 50hz
-        wait(20)
-
-    # Check which button was pressed
-    if controller.buttonA.pressing() and not button_a_previously_pressed:
-        low_level_functions[function_id][1]()
-    else:
-        # Go back if B pressed
-        select_auto_test_mode()
+def select_pid_to_tune() -> None:
+    """Select the PID to tune."""
+    menu = ListSelectionMenu(
+        "PID tuning",
+        [("Toggle", tune_toggle_pid), ("Toggle again", tune_toggle_pid)],
+        start_testing_mode,
+    )
+    menu.start_event_listeners()
+    menu.draw_ui()
 
 
 # endregion
@@ -2429,7 +2492,7 @@ def test_drive_cm_a_distance_menu() -> None:
         "distance",
         "test_drive_cm",
         test_drive_cm_b_speed_menu,
-        select_low_level_function_test,
+        select_low_level_test,
     )
     menu.print_info()
     menu.start_event_listeners()
@@ -2499,7 +2562,7 @@ def test_turn_angle_a_angle() -> None:
         "angle",
         "test_turn_angle",
         test_turn_angle_b_speed,
-        select_low_level_function_test,
+        select_low_level_test,
     )
     menu.print_info()
     menu.start_event_listeners()
@@ -2567,7 +2630,7 @@ def test_set_arm_height_a_height() -> None:
         "height",
         "test_set_arm_height",
         test_set_arm_height_b_speed,
-        select_low_level_function_test,
+        select_low_level_test,
     )
     menu.print_info()
     menu.start_event_listeners()
@@ -2621,6 +2684,31 @@ def test_set_arm_height() -> None:
 
 
 # endregion
+# endregion
+
+
+# region Test claw and toggle
+def test_open_claw() -> None:
+    """Test function for opening the claw."""
+    menu = RunTestMenu("Open claw", open_claw, None, select_low_level_test)
+    menu.start_event_listeners()
+    menu.draw_ui()
+
+
+def test_close_claw() -> None:
+    """Test function for closing the claw."""
+    menu = RunTestMenu("Close claw", close_claw, None, select_low_level_test)
+    menu.start_event_listeners()
+    menu.draw_ui()
+
+
+def test_toggle() -> None:
+    """Test function for spinning the toggle."""
+    menu = RunTestMenu("Toggle", run_toggle, None, select_low_level_test)
+    menu.start_event_listeners()
+    menu.draw_ui()
+
+
 # endregion
 
 # region AI vision testing code
@@ -2741,8 +2829,10 @@ if __name__ == "__main__":
         # select_autonomous_route_a_team(True)
         # select_autonomous_route()
     else:
+        create_event_listeners()
         start_testing_mode()
         # create_event_listeners()
+        # test_run_menu()
         # tune_toggle_pid()
         # run_toggle_pid()
         # pid_control_toggle()
