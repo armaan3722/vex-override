@@ -128,10 +128,10 @@ def disable_event_listeners() -> None:
 # Robot property constants
 DRIVE_WHEELS_DIAMETER: float = in_to_cm(2.75)
 """Diameter in CM."""
-ROBOT_WIDTH: float = in_to_cm(12.75)
+ROBOT_WIDTH: float = in_to_cm(14.75)
 """Width of robot in CM"""
 GEAR_RATIO: float = 60 / 36
-"""Drive gear divided by output gear."""
+"""Input gear divided by output gear."""
 
 # Turning constants
 TURNING_MULTIPLIER: float = 1.05
@@ -2776,6 +2776,76 @@ def turn_to_tag(tag_id: int) -> None:
 # endregion
 
 
+# region Temporary or unorganized code
+HEADING_KP = 0.07
+HEADING_KI = 0
+HEADING_KD = 0
+HEADING_START_I = 0
+HEADING_SIGN_FLIP = False
+HEADING_MAX_ACCELERATION = 0
+HEADING_MIN_OUTPUT = -6
+HEADING_MAX_OUTPUT = 6
+HEADING_PID_CONTROLLER = PIDController(HEADING_KP, HEADING_KI, HEADING_KD, HEADING_START_I, HEADING_SIGN_FLIP, HEADING_MAX_ACCELERATION, HEADING_MIN_OUTPUT, HEADING_MAX_OUTPUT, 0, 0, 0, 0)
+
+heading_pid_stop = False
+
+def heading_pid(pid_controller: PIDController | None = None):
+    global heading_pid_stop
+    heading_pid_stop = False
+
+    left_drive_motors.reset_position()
+    right_drive_motors.reset_position()
+    previous_left_position = 0
+    previous_right_position = 0
+    robot_heading = 0
+
+    pid_timer = Timer()
+    pid_timer.clear()
+    
+    if pid_controller is None:
+        pid_controller = HEADING_PID_CONTROLLER
+
+    pid_controller.reset(pid_timer.time(MSEC))
+
+    while True:
+        left_motors_position = (_left_front_drive_motor.position(DEGREES) + _left_rear_drive_motor.position(DEGREES)) / 2
+        right_motors_position = (_right_front_drive_motor.position(DEGREES) + _right_rear_drive_motor.position(DEGREES)) / 2
+
+        delta_left = left_motors_position - previous_left_position
+        delta_right = right_motors_position - previous_right_position
+
+        distance_left = delta_left * GEAR_RATIO / 360 * DRIVE_WHEELS_DIAMETER * math.pi
+        distance_right = delta_right * GEAR_RATIO / 360 * DRIVE_WHEELS_DIAMETER * math.pi
+
+        angle_radians = (distance_left - distance_right) / ROBOT_WIDTH
+        angle = radians_to_degrees(angle_radians)
+
+        robot_heading += angle * 9 / 7
+        previous_left_position = left_motors_position
+        previous_right_position = right_motors_position
+
+        output = pid_controller.update(robot_heading, pid_timer.time(MSEC), 0)
+
+        left_motor_power = 12 + output
+        right_motor_power = 12 - output
+
+        if left_motor_power > 12:
+            right_motor_power = right_motor_power - (left_motor_power - 12)
+            left_motor_power = 12
+
+        if right_motor_power < -12:
+            left_motor_power = left_motor_power + (-12 - right_motor_power)
+            right_motor_power = -12
+
+        left_drive_motors.spin(FORWARD, left_motor_power, VOLT)
+        right_drive_motors.spin(FORWARD, right_motor_power, VOLT)
+        wait(20)
+
+def radians_to_degrees(value):
+    return value * 180 / math.pi
+# endregion
+
+
 # region Starting program code
 def pre_autonomous() -> None:
     """The code to run before the autonomous period, but called after the
@@ -2830,7 +2900,8 @@ if __name__ == "__main__":
         # select_autonomous_route()
     else:
         create_event_listeners()
-        start_testing_mode()
+        # start_testing_mode()
+        heading_pid()
         # create_event_listeners()
         # test_run_menu()
         # tune_toggle_pid()
