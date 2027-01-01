@@ -35,6 +35,18 @@ def degrees_to_radians(angle: float) -> float:
     return angle * (math.pi / 180)
 
 
+def radians_to_degrees(value: float) -> float:
+    """Convert radians to degrees
+
+    Args:
+        value: The angle in radians.
+
+    Returns:
+        The same angle in degrees.
+    """
+    return value * 180 / math.pi
+
+
 # endregion
 
 # region Event listener and autonomous data
@@ -192,6 +204,16 @@ TOGGLE_SIGN_FLIP = True
 TOGGLE_MAX_ACCELERATION = 0
 TOGGLE_PID_CONTROLLER: PIDController
 """Define this PID controller in the PID section."""
+
+HEADING_KP = 0.07
+HEADING_KI = 0
+HEADING_KD = 0
+HEADING_START_I = 0
+HEADING_SIGN_FLIP = False
+HEADING_MAX_ACCELERATION = 0
+HEADING_MIN_OUTPUT = -6
+HEADING_MAX_OUTPUT = 6
+HEADING_PID_CONTROLLER: PIDController
 # endregion
 
 
@@ -1061,6 +1083,123 @@ class SixOptionTouchscreenSelection(TouchscreenSelection):
 
 
 # region Low level autonomous functions
+# region Drivetrain
+heading_pid_stop = False
+"""The variable used to signify to stop the heading PID."""
+
+
+def test_heading_pid(pid_controller: PIDController | None = None) -> None:
+    """Drive in a straight line and maintain heading with PID.
+
+    Args:
+        pid_controller: Optional, a PID controller to use, will use the
+            HEADING_PID_CONTROLLER if one isn't provided.
+    """
+    # Get stop signal variable
+    global heading_pid_stop
+    heading_pid_stop = False
+
+    # Reset encoders and timer
+    left_drive_motors.reset_position()
+    right_drive_motors.reset_position()
+    previous_left_position = 0
+    previous_right_position = 0
+    robot_heading = 0
+    pid_timer = Timer()
+    pid_timer.clear()
+
+    # Handle PID controller
+    if pid_controller is None:
+        pid_controller = HEADING_PID_CONTROLLER
+
+    pid_controller.reset(pid_timer.time(MSEC))
+
+    # PID loop
+    while True:
+        # Calculate current heading
+        # todo: use IMU instead of all of this stuff
+        left_motors_position = (
+            _left_front_drive_motor.position(DEGREES)
+            + _left_rear_drive_motor.position(DEGREES)
+        ) / 2
+        right_motors_position = (
+            _right_front_drive_motor.position(DEGREES)
+            + _right_rear_drive_motor.position(DEGREES)
+        ) / 2
+        delta_left = left_motors_position - previous_left_position
+        delta_right = right_motors_position - previous_right_position
+        distance_left = delta_left * GEAR_RATIO / 360 * DRIVE_WHEELS_DIAMETER * math.pi
+        distance_right = (
+            delta_right * GEAR_RATIO / 360 * DRIVE_WHEELS_DIAMETER * math.pi
+        )
+        angle_radians = (distance_left - distance_right) / ROBOT_WIDTH
+        angle = radians_to_degrees(angle_radians)
+        robot_heading += angle * 9 / 7
+        previous_left_position = left_motors_position
+        previous_right_position = right_motors_position
+
+        # Get output from pid controller
+        output = pid_controller.update(robot_heading, pid_timer.time(MSEC), 0)
+
+        # Check if loop should exit
+        if heading_pid_stop:
+            break
+
+        # Calculate power to give motors
+        left_motor_power = 12 + output
+        right_motor_power = 12 - output
+
+        if left_motor_power > 12:
+            right_motor_power = right_motor_power - (left_motor_power - 12)
+            left_motor_power = 12
+
+        if right_motor_power < -12:
+            left_motor_power = left_motor_power + (-12 - right_motor_power)
+            right_motor_power = -12
+
+        # Spin motors
+        left_drive_motors.spin(FORWARD, left_motor_power, VOLT)
+        right_drive_motors.spin(FORWARD, right_motor_power, VOLT)
+
+        wait(20)
+
+
+def tune_heading_pid():
+    """Create a tuning PID controller for test_heading_pid."""
+    # Create the tuning controller
+    tuning_controller = TunePIDController(
+        "Heading",
+        HEADING_KP,
+        HEADING_KI,
+        HEADING_KD,
+        HEADING_START_I,
+        HEADING_SIGN_FLIP,
+        HEADING_MAX_ACCELERATION,
+        0.001,
+        0.0001,
+        0.0001,
+        0.1,
+        10,
+        HEADING_MIN_OUTPUT,
+        HEADING_MAX_OUTPUT,
+        0,
+        15,
+        0,
+        0,
+        0,
+        test_heading_pid,
+        stop_test_heading_pid,
+    )
+    tuning_controller.start_tuning()
+
+
+def stop_test_heading_pid():
+    global heading_pid_stop
+    heading_pid_stop = True
+    left_drive_motors.stop()
+    right_drive_motors.stop()
+
+
 # todo: add PID to this
 def drive_cm(distance: float, speed: float) -> None:
     """Drive a distance at a set speed.
@@ -1119,6 +1258,10 @@ def turn_angle(angle: float, speed: float) -> None:
         right_drive_motors.spin_for(FORWARD, rotations, TURNS, speed, PERCENT, True)
 
 
+# endregion
+
+
+# region Other
 def set_arm_height(height: float, speed: float) -> None:
     """Moves the arm to the specified height.
 
@@ -1271,6 +1414,7 @@ def stop_toggle() -> None:
     toggle_motor.stop()
 
 
+# endregion
 # endregion
 
 
@@ -1938,6 +2082,20 @@ TOGGLE_PID_CONTROLLER = PIDController(
     20,
     0,
 )
+HEADING_PID_CONTROLLER = PIDController(
+    HEADING_KP,
+    HEADING_KI,
+    HEADING_KD,
+    HEADING_START_I,
+    HEADING_SIGN_FLIP,
+    HEADING_MAX_ACCELERATION,
+    HEADING_MIN_OUTPUT,
+    HEADING_MAX_OUTPUT,
+    0,
+    0,
+    0,
+    0,
+)
 
 # endregion
 
@@ -2441,6 +2599,7 @@ def select_low_level_test() -> None:
             ("Open claw", test_open_claw),
             ("Close claw", test_close_claw),
             ("Toggle", test_toggle),
+            ("Heading", test_heading_pid),
         ],
         select_auto_test_mode,
     )
@@ -2470,7 +2629,7 @@ def select_pid_to_tune() -> None:
     """Select the PID to tune."""
     menu = ListSelectionMenu(
         "PID tuning",
-        [("Toggle", tune_toggle_pid), ("Toggle again", tune_toggle_pid)],
+        [("Toggle", tune_toggle_pid), ("Heading", tune_heading_pid)],
         start_testing_mode,
     )
     menu.start_event_listeners()
@@ -2776,76 +2935,6 @@ def turn_to_tag(tag_id: int) -> None:
 # endregion
 
 
-# region Temporary or unorganized code
-HEADING_KP = 0.07
-HEADING_KI = 0
-HEADING_KD = 0
-HEADING_START_I = 0
-HEADING_SIGN_FLIP = False
-HEADING_MAX_ACCELERATION = 0
-HEADING_MIN_OUTPUT = -6
-HEADING_MAX_OUTPUT = 6
-HEADING_PID_CONTROLLER = PIDController(HEADING_KP, HEADING_KI, HEADING_KD, HEADING_START_I, HEADING_SIGN_FLIP, HEADING_MAX_ACCELERATION, HEADING_MIN_OUTPUT, HEADING_MAX_OUTPUT, 0, 0, 0, 0)
-
-heading_pid_stop = False
-
-def heading_pid(pid_controller: PIDController | None = None):
-    global heading_pid_stop
-    heading_pid_stop = False
-
-    left_drive_motors.reset_position()
-    right_drive_motors.reset_position()
-    previous_left_position = 0
-    previous_right_position = 0
-    robot_heading = 0
-
-    pid_timer = Timer()
-    pid_timer.clear()
-    
-    if pid_controller is None:
-        pid_controller = HEADING_PID_CONTROLLER
-
-    pid_controller.reset(pid_timer.time(MSEC))
-
-    while True:
-        left_motors_position = (_left_front_drive_motor.position(DEGREES) + _left_rear_drive_motor.position(DEGREES)) / 2
-        right_motors_position = (_right_front_drive_motor.position(DEGREES) + _right_rear_drive_motor.position(DEGREES)) / 2
-
-        delta_left = left_motors_position - previous_left_position
-        delta_right = right_motors_position - previous_right_position
-
-        distance_left = delta_left * GEAR_RATIO / 360 * DRIVE_WHEELS_DIAMETER * math.pi
-        distance_right = delta_right * GEAR_RATIO / 360 * DRIVE_WHEELS_DIAMETER * math.pi
-
-        angle_radians = (distance_left - distance_right) / ROBOT_WIDTH
-        angle = radians_to_degrees(angle_radians)
-
-        robot_heading += angle * 9 / 7
-        previous_left_position = left_motors_position
-        previous_right_position = right_motors_position
-
-        output = pid_controller.update(robot_heading, pid_timer.time(MSEC), 0)
-
-        left_motor_power = 12 + output
-        right_motor_power = 12 - output
-
-        if left_motor_power > 12:
-            right_motor_power = right_motor_power - (left_motor_power - 12)
-            left_motor_power = 12
-
-        if right_motor_power < -12:
-            left_motor_power = left_motor_power + (-12 - right_motor_power)
-            right_motor_power = -12
-
-        left_drive_motors.spin(FORWARD, left_motor_power, VOLT)
-        right_drive_motors.spin(FORWARD, right_motor_power, VOLT)
-        wait(20)
-
-def radians_to_degrees(value):
-    return value * 180 / math.pi
-# endregion
-
-
 # region Starting program code
 def pre_autonomous() -> None:
     """The code to run before the autonomous period, but called after the
@@ -2901,7 +2990,7 @@ if __name__ == "__main__":
     else:
         create_event_listeners()
         # start_testing_mode()
-        heading_pid()
+        test_heading_pid()
         # create_event_listeners()
         # test_run_menu()
         # tune_toggle_pid()
